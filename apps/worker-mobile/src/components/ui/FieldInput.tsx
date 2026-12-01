@@ -16,7 +16,7 @@ export function FieldInput({ label, hint, error, required = false, style, ...inp
         accessibilityHint={hint}
         placeholderTextColor={theme.colors.textSubtle}
         selectionColor={theme.colors.focus}
-        style={[styles.input, { color: theme.colors.text, backgroundColor: theme.colors.surface, borderColor: error ? theme.colors.danger : theme.colors.borderStrong, fontSize: 15 * typeScale, minHeight: theme.touchTarget }, style]}
+        style={[styles.input, { color: theme.colors.text, backgroundColor: theme.colors.surface, borderColor: error ? theme.colors.danger : theme.colors.borderStrong, fontSize: 15 * typeScale, minHeight: Math.max(theme.touchTarget, 52) }, style]}
       />
       {helper ? <Text accessibilityLiveRegion={error ? 'polite' : 'none'} style={[styles.helper, { color: error ? theme.colors.danger : theme.colors.textMuted, fontSize: 12 * typeScale }]}>{helper}</Text> : null}
     </View>
@@ -26,6 +26,6 @@ export function FieldInput({ label, hint, error, required = false, style, ...inp
 const styles = StyleSheet.create({
   wrapper: { gap: 6 },
   label: { fontWeight: '700' },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12 },
+  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 15, paddingVertical: 13 },
   helper: { lineHeight: 18 },
 });
