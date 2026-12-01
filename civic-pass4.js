@@ -237,9 +237,154 @@
     if(viewport&&!viewport.dataset.pauseBound){viewport.dataset.pauseBound='1';viewport.addEventListener('mouseenter',()=>track?.classList.add('is-hover-paused'));viewport.addEventListener('mouseleave',()=>track?.classList.remove('is-hover-paused'));viewport.addEventListener('focusin',()=>track?.classList.add('is-hover-paused'));viewport.addEventListener('focusout',()=>track?.classList.remove('is-hover-paused'));}
     if(!$('#busho-field-showcase')){
       const section=document.createElement('section');section.id='busho-field-showcase';section.className='busho-field-showcase civic-section';
-      section.innerHTML='<div class="civic-section-heading"><p class="civic-eyebrow">BUILT FOR AYUSHMAN AROGYA MANDIR & LINKED PHC WORKFLOWS</p><h2>Designed around the realities of frontline medicine continuity.</h2><p>Reference illustrations show the two facility contexts in the frozen SHC-to-PHC workflow. They are not photographs of named government facilities.</p></div><div class="busho-field-grid"><article class="busho-field-card"><div class="busho-field-art">'+branchSvg('aam')+'<img data-image-slot="/assets/aam-shc-field.jpg" alt="Ayushman Arogya Mandir SHC field context" loading="lazy"></div><div><span>01 · FRONTLINE FACILITY</span><h3>Ayushman Arogya Mandir (SHC-AAM) Frontline</h3><p>CHO / ANM physical box check, stockout exception capture, and final last-mile receipt confirmation.</p></div></article><article class="busho-field-card"><div class="busho-field-art">'+branchSvg('phc')+'<img data-image-slot="/assets/phc-store-workflow.jpg" alt="Linked primary health centre dispensary and store context" loading="lazy"></div><div><span>02 · LINKED FACILITY HUB</span><h3>Linked Primary Health Centre (PHC) Hub</h3><p>MOIC operational review, Pharmacist PHC-to-SHC handover, or official DPDMIS consolidated indent reference logging.</p></div></article></div>';
+      section.innerHTML = `
+        <div class="civic-section-heading">
+          <p class="civic-eyebrow">BUILT FOR AYUSHMAN AROGYA MANDIR & LINKED PHC WORKFLOWS</p>
+          <h2>Designed around the realities of frontline medicine continuity.</h2>
+          <p>Reference photographs illustrate the two facility contexts in the frozen SHC-to-PHC workflow. They are contextual references, not endorsements or claims of official affiliation.</p>
+        </div>
+        <div class="busho-field-grid">
+          <article class="busho-field-card">
+            <div class="busho-field-art" data-gallery="aam">
+              ${branchSvg('aam')}
+              <img alt="Ayushman Arogya Mandir SHC field context" loading="lazy">
+              <div class="busho-gallery-controls" data-gallery-controls>
+                <button type="button" data-gallery-prev aria-label="Previous photo">&#8249;</button>
+                <div class="busho-gallery-dots" data-gallery-dots></div>
+                <button type="button" data-gallery-next aria-label="Next photo">&#8250;</button>
+                <span class="busho-gallery-count" data-gallery-count aria-live="polite"></span>
+              </div>
+            </div>
+            <div>
+              <span>01 · FRONTLINE FACILITY</span>
+              <h3>Ayushman Arogya Mandir (SHC-AAM) Frontline</h3>
+              <p>CHO / ANM physical box check, stockout exception capture, and final last-mile receipt confirmation.</p>
+            </div>
+          </article>
+          <article class="busho-field-card">
+            <div class="busho-field-art" data-gallery="phc">
+              ${branchSvg('phc')}
+              <img alt="Linked primary health centre dispensary and store context" loading="lazy">
+              <div class="busho-gallery-controls" data-gallery-controls>
+                <button type="button" data-gallery-prev aria-label="Previous photo">&#8249;</button>
+                <div class="busho-gallery-dots" data-gallery-dots></div>
+                <button type="button" data-gallery-next aria-label="Next photo">&#8250;</button>
+                <span class="busho-gallery-count" data-gallery-count aria-live="polite"></span>
+              </div>
+            </div>
+            <div>
+              <span>02 · LINKED FACILITY HUB</span>
+              <h3>Linked Primary Health Centre (PHC) Hub</h3>
+              <p>MOIC operational review, Pharmacist PHC-to-SHC handover, or official DPDMIS consolidated indent reference logging.</p>
+            </div>
+          </article>
+        </div>`;
+
+      const gallerySources = {
+        aam: [
+          {src:'/assets/aam-shc-field.webp',alt:'Ayushman Arogya Mandir frontline facility'},
+          {src:'/assets/aam-community-team.webp',alt:'Ayushman Arogya Mandir community team'},
+          {src:'/assets/aam-delhi-inauguration.webp',alt:'Ayushman Arogya Mandir inauguration in Delhi'},
+          {src:'/assets/aam-facility-team.webp',alt:'Ayushman Arogya Mandir facility team'},
+          {src:'/assets/aam-inauguration-01.webp',alt:'Ayushman Arogya Mandir inauguration ceremony'},
+          {src:'/assets/aam-inauguration-02.webp',alt:'Ayushman Arogya Mandir inauguration group photograph'},
+          {src:'/assets/aam-lalmati-team.webp',alt:'Lalmati Ayushman Arogya Mandir team'},
+          {src:'/assets/cphc-team-of-sc-aam.jpg',alt:'Community health centre team at an Ayushman Arogya Mandir'}
+        ],
+        phc: [
+          {src:'/assets/busho-phc-building.jpg',alt:'Primary health centre building and healthcare team'},
+          {src:'/assets/busho-phc-team.jpg',alt:'Primary health centre healthcare workers standing together'},
+          {src:'/assets/phc-kwar-building.webp',alt:'Primary health centre building at Kwar'},
+          {src:'/assets/phc-thachi-building.webp',alt:'Primary health centre building at Thachi'}
+        ]
+      };
+
+      $$('[data-gallery]',section).forEach(gallery => {
+        const slides = gallerySources[gallery.dataset.gallery] || [];
+        const image = gallery.querySelector('img');
+        const controls = gallery.querySelector('[data-gallery-controls]');
+        const dots = gallery.querySelector('[data-gallery-dots]');
+        const count = gallery.querySelector('[data-gallery-count]');
+        const previous = gallery.querySelector('[data-gallery-prev]');
+        const next = gallery.querySelector('[data-gallery-next]');
+
+        if (!slides.length || !image || !controls) return;
+
+        let index = 0;
+        let touchStart = null;
+
+        gallery.tabIndex = 0;
+        gallery.setAttribute('role','region');
+        gallery.setAttribute('aria-label',
+          gallery.dataset.gallery === 'aam'
+            ? 'Ayushman Arogya Mandir photo gallery'
+            : 'Linked PHC photo gallery'
+        );
+
+        image.addEventListener('load',()=>image.classList.add('is-loaded'));
+        image.addEventListener('error',()=>{
+          image.classList.remove('is-loaded');
+          console.warn('BUSHO gallery image failed:',image.src);
+        });
+
+        const render = () => {
+          const slide = slides[index];
+
+          if (image.getAttribute('src') !== slide.src) {
+            image.classList.remove('is-loaded');
+            image.src = slide.src;
+          }
+
+          image.alt = slide.alt;
+
+          if (image.complete && image.naturalWidth > 0) {
+            image.classList.add('is-loaded');
+          }
+
+          controls.hidden = slides.length < 2;
+          count.textContent = `${index + 1} / ${slides.length}`;
+
+          dots.innerHTML = slides.map((slide,i) =>
+            `<button type="button" data-gallery-dot="${i}" aria-label="Show photo ${i + 1}" aria-pressed="${i === index}"></button>`
+          ).join('');
+        };
+
+        const move = direction => {
+          index = (index + direction + slides.length) % slides.length;
+          render();
+        };
+
+        previous.addEventListener('click',()=>move(-1));
+        next.addEventListener('click',()=>move(1));
+
+        dots.addEventListener('click',event=>{
+          const dot = event.target.closest('[data-gallery-dot]');
+          if (!dot) return;
+          index = Number(dot.dataset.galleryDot);
+          render();
+        });
+
+        gallery.addEventListener('touchstart',event=>{
+          touchStart = event.changedTouches[0].clientX;
+        },{passive:true});
+
+        gallery.addEventListener('touchend',event=>{
+          if (touchStart === null) return;
+          const distance = event.changedTouches[0].clientX - touchStart;
+          touchStart = null;
+          if (Math.abs(distance) > 45) move(distance < 0 ? 1 : -1);
+        },{passive:true});
+
+        gallery.addEventListener('keydown',event=>{
+          if (event.target.closest('button')) return;
+          if (event.key === 'ArrowLeft') move(-1);
+          if (event.key === 'ArrowRight') move(1);
+        });
+
+        render();
+      });
       const guarantees=$('.civic-guarantees');if(guarantees)guarantees.after(section);else $('main')?.prepend(section);
-      $$('img[data-image-slot]',section).forEach(img=>{img.addEventListener('load',()=>img.classList.add('is-loaded'));});
+      $$('img[data-image-slot]',section).forEach(img=>{const imagePath=img.dataset.imageSlot;if(!imagePath)return;img.addEventListener('load',()=>img.classList.add('is-loaded'),{once:true});img.addEventListener('error',()=>{img.classList.remove('is-loaded');console.warn('BUSHO showcase image failed to load:',imagePath);},{once:true});img.src=imagePath;});
     }
     if(!$('#busho-back-top')){const b=document.createElement('button');b.id='busho-back-top';b.type='button';b.textContent='Back to top ↑';b.setAttribute('aria-label','Back to top');b.addEventListener('click',()=>window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));body.append(b);window.addEventListener('scroll',()=>b.classList.toggle('is-visible',window.scrollY>560),{passive:true});}
   }

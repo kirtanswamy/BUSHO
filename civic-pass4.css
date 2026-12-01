@@ -188,3 +188,137 @@ body.busho-signout-open{overflow:hidden}
 @media(max-width:480px){.busho-signout-backdrop{padding:16px}.busho-signout-dialog{padding:22px}.busho-signout-dialog h2{font-size:19px}.busho-signout-dialog-actions{flex-direction:column-reverse}.busho-signout-dialog-actions button{width:100%}}
 /* The profile hub has one visible sign-out action; the hidden legacy hook is retained for auth compatibility. */
 .busho-account-panel #portal-logout[hidden]{display:none!important}
+
+
+
+/* BUSHO facility photo galleries */
+.busho-field-art{touch-action:pan-y}
+.busho-field-art>img{object-fit:cover}
+.busho-gallery-controls[hidden]{display:none}
+.busho-gallery-controls{position:absolute;z-index:3;left:12px;right:12px;bottom:12px;display:flex;align-items:center;justify-content:center;gap:10px;pointer-events:none}
+.busho-gallery-controls button{pointer-events:auto;display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid rgba(255,255,255,.65);border-radius:50%;background:rgba(7,43,72,.82);color:#fff;font-size:25px;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.busho-gallery-controls button:focus-visible,.busho-gallery-dots button:focus-visible{outline:3px solid #f6c76b;outline-offset:3px}
+.busho-gallery-dots{display:flex;align-items:center;gap:7px;pointer-events:auto}
+.busho-gallery-dots button{width:8px;height:8px;min-width:8px;min-height:8px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.65)}
+.busho-gallery-dots button[aria-pressed=true]{width:19px;border-radius:8px;background:#fff}
+.busho-gallery-count{padding:5px 8px;border-radius:20px;background:rgba(7,43,72,.82);color:#fff;font-size:10px;font-weight:800}
+@media(max-width:640px){.busho-field-grid{grid-template-columns:1fr}.busho-gallery-controls{bottom:9px;gap:8px}}
+/* BUSHO gallery side controls v2 */
+.busho-gallery-controls {
+  position:absolute;
+  inset:0;
+  display:block;
+  pointer-events:none;
+}
+
+.busho-gallery-controls button[data-gallery-prev],
+.busho-gallery-controls button[data-gallery-next] {
+  position:absolute;
+  top:50%;
+  transform:translateY(-50%);
+  display:grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  padding:0;
+  border:1px solid rgba(255,255,255,.9);
+  border-radius:50%;
+  background:rgba(255,255,255,.88);
+  color:#173e54;
+  font-size:0;
+  line-height:1;
+  box-shadow:0 3px 14px rgba(15,38,54,.16);
+  backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(10px);
+  pointer-events:auto;
+  cursor:pointer;
+  transition:background .18s ease,box-shadow .18s ease,transform .18s ease;
+}
+
+.busho-gallery-controls button[data-gallery-prev]::before {
+  content:"";
+  width:9px;
+  height:9px;
+  border-left:2px solid currentColor;
+  border-bottom:2px solid currentColor;
+  transform:translateX(2px) rotate(45deg);
+}
+
+.busho-gallery-controls button[data-gallery-next]::before {
+  content:"";
+  width:9px;
+  height:9px;
+  border-right:2px solid currentColor;
+  border-top:2px solid currentColor;
+  transform:translateX(-2px) rotate(45deg);
+}
+
+.busho-gallery-controls button[data-gallery-prev] {left:16px}
+.busho-gallery-controls button[data-gallery-next] {right:16px}
+
+.busho-gallery-controls button:hover {
+  background:#fff;
+  box-shadow:0 5px 18px rgba(15,38,54,.22);
+}
+
+.busho-gallery-controls button:active {
+  transform:translateY(-50%) scale(.94);
+}
+
+.busho-gallery-controls button:focus-visible {
+  outline:3px solid #d9a441;
+  outline-offset:3px;
+}
+
+.busho-gallery-dots {
+  position:absolute;
+  left:50%;
+  bottom:17px;
+  transform:translateX(-50%);
+  display:flex;
+  align-items:center;
+  gap:7px;
+  pointer-events:auto;
+}
+
+.busho-gallery-dots button {
+  width:7px;
+  height:7px;
+  min-width:7px;
+  min-height:7px;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:rgba(255,255,255,.72);
+  box-shadow:0 1px 5px rgba(0,0,0,.2);
+}
+
+.busho-gallery-dots button[aria-pressed=true] {
+  width:20px;
+  border-radius:8px;
+  background:#fff;
+}
+
+.busho-gallery-count {
+  position:absolute;
+  right:16px;
+  bottom:15px;
+  padding:5px 8px;
+  border:1px solid rgba(255,255,255,.5);
+  border-radius:20px;
+  background:rgba(255,255,255,.88);
+  color:#173e54;
+  font-size:10px;
+  font-weight:800;
+  pointer-events:none;
+}
+
+@media(max-width:640px) {
+  .busho-gallery-controls button[data-gallery-prev],
+  .busho-gallery-controls button[data-gallery-next] {
+    width:38px;
+    height:38px;
+  }
+  .busho-gallery-controls button[data-gallery-prev] {left:10px}
+  .busho-gallery-controls button[data-gallery-next] {right:10px}
+}
