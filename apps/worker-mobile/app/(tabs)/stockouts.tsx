@@ -56,7 +56,7 @@ type StockoutInsert = {
 type PendingAttempt = { id: string; createdAt: string; payload?: StockoutInsert };
 const PENDING_KEY = '@busho/worker-mobile/pending-stockout-create/v1';
 const pendingKeyFor = (workerId: string) => `${PENDING_KEY}/${workerId}`;
-const DEFINITIVE_REJECTION_CODES = new Set(['42501', '23502', '23503', '23505', '23514', '22P02', '22003', '22001']);
+const DEFINITIVE_REJECTION_CODES = new Set(['42501', '23502', '23503', '23514', '22P02', '22003', '22001']);
 async function readPendingAttempt(workerId: string) {
   const key = pendingKeyFor(workerId);
   const secured = await secureSessionStorage.getItem(key);
@@ -153,6 +153,7 @@ export default function StockoutsScreen() {
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<PendingAttempt | null>(null);
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
+  const [caseFilter, setCaseFilter] = useState<'all' | 'active' | 'completed'>('all');
 
   const load = useCallback(async (isRefresh = false) => {
     if (!identity) return;
@@ -227,7 +228,7 @@ export default function StockoutsScreen() {
     try {
       const { error: insertError } = await getSupabaseClient().from('stockout_cases').insert(attempt.payload);
       if (insertError) {
-        if (!DEFINITIVE_REJECTION_CODES.has(insertError.code ?? '')) {
+        if (insertError.code === '23505' || !DEFINITIVE_REJECTION_CODES.has(insertError.code ?? '')) {
           setPending(attempt);
           setPendingMessage('BUSHO returned an uncertain response. The saved submission is being checked; do not create a second case.');
           await reconcilePending(attempt);
@@ -270,6 +271,8 @@ export default function StockoutsScreen() {
       } catch {
         setPendingMessage('A previous submission marker could not be read. Refresh the case list before creating another case.');
       }
+    }).catch(() => {
+      setPendingMessage('Secure local storage could not be read. Do not create a duplicate case; contact your administrator before clearing app data.');
     });
   }, [identity, load, reconcilePending]);
 
@@ -323,7 +326,7 @@ export default function StockoutsScreen() {
       setPending(attempt);
       const { error: insertError } = await getSupabaseClient().from('stockout_cases').insert(payload);
       if (insertError) {
-        const uncertain = !DEFINITIVE_REJECTION_CODES.has(insertError.code ?? '');
+        const uncertain = insertError.code === '23505' || !DEFINITIVE_REJECTION_CODES.has(insertError.code ?? '');
         if (uncertain) {
           setPending(attempt);
           setPendingMessage('BUSHO returned an uncertain response. Checking whether the case was saved…');
@@ -354,6 +357,14 @@ export default function StockoutsScreen() {
   const text = (size: number) => ({ color: theme.colors.text, fontSize: size * typeScale });
   const muted = (size: number) => ({ color: theme.colors.textMuted, fontSize: size * typeScale });
   const coordinationReady = Boolean(serviceLink && phcName);
+  const completedStatuses = new Set(['closed', 'cancelled', 'received_at_shc']);
+  const visibleCases = cases.filter((item) => caseFilter === 'all'
+    || (caseFilter === 'completed' ? completedStatuses.has(item.status) : !completedStatuses.has(item.status)));
+  const filterOptions = [
+    { value: 'all' as const, label: 'All cases', count: cases.length },
+    { value: 'active' as const, label: 'Active', count: cases.filter((item) => !completedStatuses.has(item.status)).length },
+    { value: 'completed' as const, label: 'Completed', count: cases.filter((item) => completedStatuses.has(item.status)).length },
+  ];
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.colors.background }]} edges={['top']}>
@@ -387,6 +398,17 @@ export default function StockoutsScreen() {
           <View><Text style={[styles.sectionTitle, text(19)]}>Your cases</Text><Text style={muted(12)}>Cases recorded by your worker account</Text></View>
           <Text style={[styles.count, muted(13)]}>{cases.length}</Text>
         </View>
+        {cases.length > 0 ? <View style={styles.filterRow} accessibilityRole="radiogroup">
+          {filterOptions.map((option) => {
+            const selected = caseFilter === option.value;
+            return <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ selected }}
+              onPress={() => setCaseFilter(option.value)}
+              style={[styles.filterChip, { backgroundColor: selected ? theme.colors.primary : theme.colors.surface, borderColor: selected ? theme.colors.primary : theme.colors.border }]}>
+              <Text style={{ color: selected ? theme.colors.onPrimary : theme.colors.text, fontSize: 11 * typeScale, fontWeight: '700' }}>{option.label}</Text>
+              <Text style={{ color: selected ? theme.colors.onPrimary : theme.colors.textMuted, fontSize: 10 * typeScale }}>{option.count}</Text>
+            </Pressable>;
+          })}
+        </View> : null}
 
         {pending ? <Card style={styles.pendingCard}>
           <View style={styles.pendingHeader}><AlertCircle size={20} color={theme.colors.warning} /><Text style={[styles.pendingTitle, text(14)]}>Submission needs verification</Text></View>
@@ -400,12 +422,12 @@ export default function StockoutsScreen() {
 
         {loading ? <Card style={styles.stateCard}><ActivityIndicator color={theme.colors.primary} /><Text style={muted(13)}>Loading your cases…</Text></Card>
           : error ? <Card style={styles.stateCard}><AlertCircle size={24} color={theme.colors.danger} /><Text style={[styles.stateTitle, text(16)]}>Cases unavailable</Text><Text style={[styles.stateBody, muted(13)]}>{error}</Text><Pressable accessibilityRole="button" onPress={() => void load()} style={styles.retry}><Text style={[styles.retryText, { color: theme.colors.primary }]}>Try again</Text></Pressable></Card>
-          : cases.length === 0 ? <Card style={styles.stateCard}>
+          : visibleCases.length === 0 ? <Card style={styles.stateCard}>
             <View style={[styles.iconTile, { backgroundColor: theme.colors.infoSurface }]}><ClipboardList size={23} color={theme.colors.primary} /></View>
-            <Text style={[styles.stateTitle, text(17)]}>No stockout cases yet</Text>
-            <Text style={[styles.stateBody, muted(13)]}>{coordinationReady ? 'Record a dated physical observation when a medicine is unavailable at your facility.' : 'A verified SHC–PHC service link is needed before a case can be created.'}</Text>
+            <Text style={[styles.stateTitle, text(17)]}>{cases.length === 0 ? 'No stockout cases yet' : caseFilter === 'active' ? 'No active cases' : 'No completed cases'}</Text>
+            <Text style={[styles.stateBody, muted(13)]}>{cases.length === 0 ? (coordinationReady ? 'Record a dated physical observation when a medicine is unavailable at your facility.' : 'A verified SHC–PHC service link is needed before a case can be created.') : 'Try another filter to view cases in a different stage.'}</Text>
             <View style={[styles.notice, { backgroundColor: theme.colors.surfaceSubtle }]}><ShieldCheck size={17} color={theme.colors.success} /><Text style={[styles.noticeText, muted(12)]}>Only dated physical observations are represented. BUSHO is not a live or official inventory system.</Text></View>
-          </Card> : cases.map((item) => {
+          </Card> : visibleCases.map((item) => {
             const status = STATUS[item.status] ?? { label: 'Status update', tone: 'neutral' as StatusTone };
             return <Card key={item.id} style={styles.caseCard}>
               <View style={styles.caseTop}><View style={styles.flex}><Text style={[styles.caseName, text(16)]}>{item.medicine_name}</Text><Text style={muted(12)}>{item.medicine_strength_form}</Text></View><StatusPill label={status.label} tone={status.tone} /></View>
@@ -467,6 +489,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1, gap: 3 },
   cardTitle: { fontWeight: '800' },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
+  filterRow: { flexDirection: 'row', gap: 8 },
+  filterChip: { minHeight: 38, borderWidth: 1, borderRadius: 12, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   sectionTitle: { fontWeight: '800', letterSpacing: -0.3 },
   count: { fontWeight: '700' },
   createButton: { marginTop: 2 },
