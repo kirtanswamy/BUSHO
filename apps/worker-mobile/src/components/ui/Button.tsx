@@ -28,7 +28,7 @@ export function Button({ label, onPress, variant = 'primary', disabled = false, 
       onPress={onPress}
       style={({ pressed }) => [
         styles.base,
-        { minHeight: theme.touchTarget, backgroundColor, borderColor: variant === 'tertiary' ? 'transparent' : theme.colors.borderStrong, opacity: isDisabled ? 0.55 : pressed ? 0.86 : 1 },
+        { minHeight: Math.max(theme.touchTarget, 52), backgroundColor, borderColor: variant === 'tertiary' ? 'transparent' : theme.colors.borderStrong, opacity: isDisabled ? 0.55 : pressed ? 0.86 : 1 },
         style,
       ]}
     >
@@ -38,6 +38,6 @@ export function Button({ label, onPress, variant = 'primary', disabled = false, 
 }
 
 const styles = StyleSheet.create({
-  base: { minHeight: 48, paddingHorizontal: 18, paddingVertical: 12, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  base: { minHeight: 52, paddingHorizontal: 18, paddingVertical: 13, borderWidth: 1, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   label: { fontWeight: '700', textAlign: 'center' },
 });
