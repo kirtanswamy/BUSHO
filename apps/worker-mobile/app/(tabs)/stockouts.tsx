@@ -153,6 +153,7 @@ export default function StockoutsScreen() {
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<PendingAttempt | null>(null);
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
+  const [pendingStorageBlocked, setPendingStorageBlocked] = useState(false);
   const [caseFilter, setCaseFilter] = useState<'all' | 'active' | 'completed'>('all');
 
   const load = useCallback(async (isRefresh = false) => {
@@ -260,19 +261,25 @@ export default function StockoutsScreen() {
     const workerId = identity?.worker.id;
     if (!workerId) return;
     void readPendingAttempt(workerId).then((raw) => {
-      if (!raw) return;
+      if (!raw) {
+        setPendingStorageBlocked(false);
+        return;
+      }
       try {
         const attempt = JSON.parse(raw) as PendingAttempt;
         if (attempt.id && attempt.createdAt) {
+          setPendingStorageBlocked(false);
           setPending(attempt);
           setPendingMessage('A previous submission may have been interrupted. Verify its status before creating another case.');
           void reconcilePending(attempt);
         }
       } catch {
-        setPendingMessage('A previous submission marker could not be read. Refresh the case list before creating another case.');
+        setPendingStorageBlocked(true);
+        setPendingMessage('A previous submission marker could not be read. Submission is paused until the saved attempt can be recovered.');
       }
     }).catch(() => {
-      setPendingMessage('Secure local storage could not be read. Do not create a duplicate case; contact your administrator before clearing app data.');
+      setPendingStorageBlocked(true);
+      setPendingMessage('Secure local storage could not be read. Submission is paused to prevent a duplicate case. Contact your administrator before clearing app data.');
     });
   }, [identity, load, reconcilePending]);
 
@@ -283,7 +290,7 @@ export default function StockoutsScreen() {
   };
 
   const submitCase = async () => {
-    if (!identity || !serviceLink || saving || pending) return;
+    if (!identity || !serviceLink || saving || pending || pendingStorageBlocked) return;
     const cleanMedicine = medicine.trim();
     const cleanStrength = strength.trim();
     const observed = Number(observedQty);
@@ -410,6 +417,12 @@ export default function StockoutsScreen() {
           })}
         </View> : null}
 
+        {pendingStorageBlocked ? <Card style={styles.pendingCard}>
+          <View style={styles.pendingHeader}><AlertCircle size={20} color={theme.colors.danger} /><Text style={[styles.pendingTitle, text(14)]}>Submission paused for safety</Text></View>
+          <Text style={[styles.stateBody, muted(12)]}>{pendingMessage ?? 'BUSHO could not confirm the state of a previous submission.'}</Text>
+          <Text style={muted(11)}>Do not clear app data or create another case until the saved attempt has been checked.</Text>
+        </Card> : null}
+
         {pending ? <Card style={styles.pendingCard}>
           <View style={styles.pendingHeader}><AlertCircle size={20} color={theme.colors.warning} /><Text style={[styles.pendingTitle, text(14)]}>Submission needs verification</Text></View>
           <Text style={[styles.stateBody, muted(12)]}>{pendingMessage ?? 'A previous submission may have been interrupted.'}</Text>
@@ -418,7 +431,7 @@ export default function StockoutsScreen() {
           <Text style={muted(11)}>The retry uses the original case ID and saved details. Do not create a separate case.</Text>
         </Card> : null}
 
-        {coordinationReady && !pending ? <Button label="Record a stockout observation" onPress={() => { resetForm(); setFormOpen(true); }} style={styles.createButton} /> : null}
+        {coordinationReady && !pending && !pendingStorageBlocked ? <Button label="Record a stockout observation" onPress={() => { resetForm(); setFormOpen(true); }} style={styles.createButton} /> : null}
 
         {loading ? <Card style={styles.stateCard}><ActivityIndicator color={theme.colors.primary} /><Text style={muted(13)}>Loading your cases…</Text></Card>
           : error ? <Card style={styles.stateCard}><AlertCircle size={24} color={theme.colors.danger} /><Text style={[styles.stateTitle, text(16)]}>Cases unavailable</Text><Text style={[styles.stateBody, muted(13)]}>{error}</Text><Pressable accessibilityRole="button" onPress={() => void load()} style={styles.retry}><Text style={[styles.retryText, { color: theme.colors.primary }]}>Try again</Text></Pressable></Card>
