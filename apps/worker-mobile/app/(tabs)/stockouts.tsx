@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { secureSessionStorage } from '@/lib/supabase/secure-storage';
 import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertCircle, CalendarDays, ClipboardList, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react-native';
@@ -55,6 +56,25 @@ type StockoutInsert = {
 type PendingAttempt = { id: string; createdAt: string; payload?: StockoutInsert };
 const PENDING_KEY = '@busho/worker-mobile/pending-stockout-create/v1';
 const pendingKeyFor = (workerId: string) => `${PENDING_KEY}/${workerId}`;
+const DEFINITIVE_REJECTION_CODES = new Set(['42501', '23502', '23503', '23505', '23514', '22P02', '22003', '22001']);
+async function readPendingAttempt(workerId: string) {
+  const key = pendingKeyFor(workerId);
+  const secured = await secureSessionStorage.getItem(key);
+  if (secured) return secured;
+  const legacy = await AsyncStorage.getItem(key);
+  if (!legacy) return null;
+  await secureSessionStorage.setItem(key, legacy);
+  await AsyncStorage.removeItem(key);
+  return legacy;
+}
+function writePendingAttempt(workerId: string, attempt: PendingAttempt) {
+  return secureSessionStorage.setItem(pendingKeyFor(workerId), JSON.stringify(attempt));
+}
+async function clearPendingAttempt(workerId: string) {
+  const key = pendingKeyFor(workerId);
+  await secureSessionStorage.removeItem(key);
+  await AsyncStorage.removeItem(key);
+}
 const SOURCES: { value: ObservationSource; label: string }[] = [
   { value: 'physical_count', label: 'Physical count' },
   { value: 'dispensing_box_check', label: 'Dispensing box' },
@@ -186,7 +206,7 @@ export default function StockoutsScreen() {
         .eq('submitted_by_worker_id', identity.worker.id).maybeSingle();
       if (queryError) throw queryError;
       if (data) {
-        await AsyncStorage.removeItem(pendingKeyFor(identity.worker.id));
+        await clearPendingAttempt(identity.worker.id);
         setPending(null);
         setPendingMessage('Your submission was received. The case list has been refreshed.');
         await load(true);
@@ -207,11 +227,13 @@ export default function StockoutsScreen() {
     try {
       const { error: insertError } = await getSupabaseClient().from('stockout_cases').insert(attempt.payload);
       if (insertError) {
-        if (insertError.code === '23505') {
+        if (!DEFINITIVE_REJECTION_CODES.has(insertError.code ?? '')) {
+          setPending(attempt);
+          setPendingMessage('BUSHO returned an uncertain response. The saved submission is being checked; do not create a second case.');
           await reconcilePending(attempt);
           return;
         }
-        await AsyncStorage.removeItem(pendingKeyFor(identity.worker.id));
+        await clearPendingAttempt(identity.worker.id);
         setPending(null);
         const message = insertError.code === '42501'
           ? 'BUSHO did not authorise this submission. Your account or facility assignment may need administrator review.'
@@ -220,7 +242,7 @@ export default function StockoutsScreen() {
         Alert.alert('Submission not accepted', message);
         return;
       }
-      await AsyncStorage.removeItem(pendingKeyFor(identity.worker.id));
+      await clearPendingAttempt(identity.worker.id);
       setPending(null);
       setPendingMessage('Your saved submission was accepted. The case list has been refreshed.');
       await load(true);
@@ -236,7 +258,7 @@ export default function StockoutsScreen() {
     void load();
     const workerId = identity?.worker.id;
     if (!workerId) return;
-    void AsyncStorage.getItem(pendingKeyFor(workerId)).then((raw) => {
+    void readPendingAttempt(workerId).then((raw) => {
       if (!raw) return;
       try {
         const attempt = JSON.parse(raw) as PendingAttempt;
@@ -292,7 +314,7 @@ export default function StockoutsScreen() {
     setSaving(true); setFormError(null); setPendingMessage(null);
     try {
       try {
-        await AsyncStorage.setItem(pendingKeyFor(identity.worker.id), JSON.stringify(attempt));
+        await writePendingAttempt(identity.worker.id, attempt);
       } catch {
         setFormError('This device could not securely prepare the submission check. Check device storage and try again. No case was sent.');
         setSaving(false);
@@ -301,21 +323,21 @@ export default function StockoutsScreen() {
       setPending(attempt);
       const { error: insertError } = await getSupabaseClient().from('stockout_cases').insert(payload);
       if (insertError) {
-        const uncertain = insertError.code === '23505';
+        const uncertain = !DEFINITIVE_REJECTION_CODES.has(insertError.code ?? '');
         if (uncertain) {
           setPending(attempt);
           setPendingMessage('BUSHO returned an uncertain response. Checking whether the case was saved…');
           await reconcilePending(attempt);
           return;
         }
-        await AsyncStorage.removeItem(pendingKeyFor(identity.worker.id));
+        await clearPendingAttempt(identity.worker.id);
         setPending(null);
         setFormError(insertError.code === '42501'
           ? 'BUSHO did not authorise this submission. Your account or facility assignment may need administrator review.'
           : 'BUSHO could not accept this case. Review the details and try again.');
         return;
       }
-      await AsyncStorage.removeItem(pendingKeyFor(identity.worker.id));
+      await clearPendingAttempt(identity.worker.id);
       setPending(null);
       setFormOpen(false); resetForm();
       Alert.alert('Submitted to PHC', 'Your dated observation has been sent to the verified PHC for review.');
