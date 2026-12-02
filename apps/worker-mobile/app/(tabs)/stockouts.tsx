@@ -158,6 +158,7 @@ export default function StockoutsScreen() {
   const [pending, setPending] = useState<PendingAttempt | null>(null);
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
   const [pendingStorageBlocked, setPendingStorageBlocked] = useState(false);
+  const [pendingCheckReady, setPendingCheckReady] = useState(false);
   const [caseFilter, setCaseFilter] = useState<'all' | 'active' | 'completed'>('all');
   const [caseSearch, setCaseSearch] = useState('');
 
@@ -207,6 +208,18 @@ export default function StockoutsScreen() {
   const reconcilePending = useCallback(async (attempt: PendingAttempt, duplicateConflict = false) => {
     if (!identity) return;
     duplicateConflict = duplicateConflict || attempt.duplicateConflict === true;
+    if (duplicateConflict) {
+      const blockedAttempt: PendingAttempt = { ...attempt, duplicateConflict: true };
+      try {
+        await writePendingAttempt(identity.worker.id, blockedAttempt);
+        setPending(blockedAttempt);
+        attempt = blockedAttempt;
+      } catch {
+        setPendingStorageBlocked(true);
+        setPendingMessage('A duplicate case ID was reported but its status could not be stored securely. Submission is paused. Ask your administrator to verify the case before continuing.');
+        return;
+      }
+    }
     setPendingMessage('Checking whether the previous submission reached BUSHO…');
     try {
       const { data, error: queryError } = await getSupabaseClient().from('stockout_cases')
@@ -280,9 +293,11 @@ export default function StockoutsScreen() {
     void load();
     const workerId = identity?.worker.id;
     if (!workerId) return;
+    setPendingCheckReady(false);
     void readPendingAttempt(workerId).then((raw) => {
       if (!raw) {
         setPendingStorageBlocked(false);
+        setPendingCheckReady(true);
         return;
       }
       try {
@@ -296,15 +311,18 @@ export default function StockoutsScreen() {
         if (!validId || !validDate || !validPayload || !validConflictFlag) throw new Error('Invalid pending submission record');
         const recovered = attempt as PendingAttempt;
         setPendingStorageBlocked(false);
+        setPendingCheckReady(true);
         setPending(recovered);
         setPendingMessage('A previous submission may have been interrupted. Verify its status before creating another case.');
         void reconcilePending(recovered, recovered.duplicateConflict === true);
       } catch {
         setPendingStorageBlocked(true);
+        setPendingCheckReady(true);
         setPendingMessage('A previous submission marker could not be read. Submission is paused until the saved attempt can be recovered.');
       }
     }).catch(() => {
       setPendingStorageBlocked(true);
+      setPendingCheckReady(true);
       setPendingMessage('Secure local storage could not be read. Submission is paused to prevent a duplicate case. Contact your administrator before clearing app data.');
     });
   }, [identity, load, reconcilePending]);
@@ -316,7 +334,7 @@ export default function StockoutsScreen() {
   };
 
   const submitCase = async () => {
-    if (!identity || !serviceLink || saving || pending || pendingStorageBlocked) return;
+    if (!identity || !serviceLink || saving || pending || pendingStorageBlocked || !pendingCheckReady) return;
     if (isOffline) {
       setFormError('You appear to be offline. Your form is still here; reconnect before submitting.');
       return;
@@ -457,6 +475,11 @@ export default function StockoutsScreen() {
           })}
         </View> : null}
 
+        {!pendingCheckReady && !pendingStorageBlocked ? <Card style={styles.pendingCard}>
+          <Text style={[styles.pendingTitle, text(13)]}>Checking saved submissions…</Text>
+          <Text style={muted(11)}>BUSHO is verifying that no previous case is waiting for reconciliation.</Text>
+        </Card> : null}
+
         {pendingStorageBlocked ? <Card style={styles.pendingCard}>
           <View style={styles.pendingHeader}><AlertCircle size={20} color={theme.colors.danger} /><Text style={[styles.pendingTitle, text(14)]}>Submission paused for safety</Text></View>
           <Text style={[styles.stateBody, muted(12)]}>{pendingMessage ?? 'BUSHO could not confirm the state of a previous submission.'}</Text>
@@ -471,7 +494,7 @@ export default function StockoutsScreen() {
           <Text style={muted(11)}>{pending.duplicateConflict ? 'Retry is disabled because the database already reports this case ID. Administrator verification is required.' : 'The retry uses the original case ID and saved details. Do not create a separate case.'}</Text>
         </Card> : null}
 
-        {coordinationReady && !pending && !pendingStorageBlocked ? <Button label="Record a stockout observation" onPress={() => { resetForm(); setFormOpen(true); }} style={styles.createButton} /> : null}
+        {coordinationReady && !pending && !pendingStorageBlocked && pendingCheckReady ? <Button label="Record a stockout observation" onPress={() => { resetForm(); setFormOpen(true); }} style={styles.createButton} /> : null}
 
         {loading ? <Card style={styles.stateCard}><ActivityIndicator color={theme.colors.primary} /><Text style={muted(13)}>Loading your cases…</Text></Card>
           : error ? <Card style={styles.stateCard}><AlertCircle size={24} color={theme.colors.danger} /><Text style={[styles.stateTitle, text(16)]}>Cases unavailable</Text><Text style={[styles.stateBody, muted(13)]}>{error}</Text><Pressable accessibilityRole="button" onPress={() => void load()} style={styles.retry}><Text style={[styles.retryText, { color: theme.colors.primary }]}>Try again</Text></Pressable></Card>
