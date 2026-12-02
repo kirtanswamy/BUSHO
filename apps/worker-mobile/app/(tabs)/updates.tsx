@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -83,13 +83,17 @@ export default function FieldUpdatesScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ caseId?: string }>();
   const caseId = typeof params.caseId === 'string' && params.caseId.trim() ? params.caseId : null;
+  const scopeKey = identity ? `${identity.worker.id}:${identity.facility.id}:${caseId ?? "all"}` : null;
+  const activeScopeRef = useRef<string | null>(scopeKey);
+  activeScopeRef.current = scopeKey;
   const [events, setEvents] = useState<CaseEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (isRefresh = false) => {
-    if (!identity) return;
+    if (!identity || !scopeKey) return;
+    const requestScope = scopeKey;
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError(null);
@@ -101,17 +105,27 @@ export default function FieldUpdatesScreen() {
         .eq('stockout_cases.submitted_by_worker_id', identity.worker.id);
       if (caseId) query = query.eq('stockout_case_id', caseId);
       const { data, error: queryError } = await query.order('created_at', { ascending: false }).limit(50);
+      if (activeScopeRef.current !== requestScope) return;
       if (queryError) throw queryError;
       setEvents((data ?? []) as unknown as CaseEvent[]);
     } catch {
-      setError('We could not load case updates. Check your connection and try again.');
+      if (activeScopeRef.current === requestScope) {
+        setError('We could not load case updates. Check your connection and try again.');
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (activeScopeRef.current === requestScope) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [identity, caseId]);
+  }, [identity, caseId, scopeKey]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    setEvents([]);
+    setError(null);
+    setLoading(Boolean(identity));
+    void load();
+  }, [identity, load, scopeKey]);
 
   const text = (size: number) => ({ color: theme.colors.text, fontSize: size * typeScale });
   const muted = (size: number) => ({ color: theme.colors.textMuted, fontSize: size * typeScale });
