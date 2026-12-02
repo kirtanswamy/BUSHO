@@ -4,16 +4,16 @@
   },
   "build": {
     "preview": {
+      "environment": "preview",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
-      },
-      "environment": "preview"
+      }
     },
     "production": {
-      "autoIncrement": true,
       "environment": "production",
-      "distribution": "store"
+      "distribution": "store",
+      "autoIncrement": true
     }
   }
 }
