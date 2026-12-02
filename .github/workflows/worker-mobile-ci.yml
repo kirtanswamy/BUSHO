@@ -43,6 +43,9 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
 
+      - name: Expo package compatibility
+        run: npx expo install --check
+
       - name: Expo Doctor
         run: npx expo-doctor@1.21.9
 
