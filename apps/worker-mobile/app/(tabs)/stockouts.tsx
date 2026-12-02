@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { secureSessionStorage } from '@/lib/supabase/secure-storage';
 import { useNetworkState } from 'expo-network';
+import * as Crypto from 'expo-crypto';
 import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertCircle, CalendarDays, ClipboardList, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react-native';
@@ -106,10 +107,7 @@ const STATUS: Record<string, { label: string; tone: StatusTone }> = {
   cancelled: { label: 'Cancelled', tone: 'neutral' },
 };
 function uuid() {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = Math.floor(Math.random() * 16);
-    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
-  });
+  return Crypto.randomUUID();
 }
 function formatDate(value: string) {
   const date = new Date(value);
