@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { secureSessionStorage } from '@/lib/supabase/secure-storage';
@@ -134,6 +134,9 @@ function dateAtLocalNoon(value: string) {
 
 export default function StockoutsScreen() {
   const { identity } = useAuth();
+  const scopeKey = identity ? `${identity.worker.id}:${identity.facility.id}` : null;
+  const activeScopeRef = useRef<string | null>(scopeKey);
+  activeScopeRef.current = scopeKey;
   const { theme, typeScale } = useTheme();
   const router = useRouter();
   const networkState = useNetworkState();
@@ -164,7 +167,8 @@ export default function StockoutsScreen() {
   const [caseSearch, setCaseSearch] = useState('');
 
   const load = useCallback(async (isRefresh = false) => {
-    if (!identity) return;
+    if (!identity || !scopeKey) return;
+    const requestScope = scopeKey;
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError(null);
@@ -177,6 +181,7 @@ export default function StockoutsScreen() {
         .eq('relationship_type', 'shc_reports_to_phc')
         .eq('data_mode', identity.facility.isSynthetic ? 'synthetic_demo' : 'operational')
         .order('effective_from', { ascending: false }).limit(5);
+      if (activeScopeRef.current !== requestScope) return;
       if (linkError) throw linkError;
       const activeLinks = ((links ?? []) as ServiceLink[]).filter(isCurrentLink);
       if (activeLinks.length !== 1) {
@@ -186,6 +191,7 @@ export default function StockoutsScreen() {
         const { data: phc, error: phcError } = await supabase.from('facilities')
           .select('id, name, facility_type, verification_status, is_active, is_synthetic')
           .eq('id', link.phc_facility_id).maybeSingle();
+        if (activeScopeRef.current !== requestScope) return;
         if (phcError) throw phcError;
         const validPhc = phc && phc.facility_type === 'phc' && phc.verification_status === 'verified'
           && phc.is_active && Boolean(phc.is_synthetic) === identity.facility.isSynthetic;
@@ -197,22 +203,30 @@ export default function StockoutsScreen() {
         .eq('shc_facility_id', identity.facility.id)
         .eq('submitted_by_worker_id', identity.worker.id)
         .order('updated_at', { ascending: false }).limit(50);
+      if (activeScopeRef.current !== requestScope) return;
       if (casesError) throw casesError;
       setCases((data ?? []) as StockoutCase[]);
     } catch {
-      setError('We could not refresh stockout cases. Check your connection and try again.');
+      if (activeScopeRef.current === requestScope) {
+        setError('We could not refresh stockout cases. Check your connection and try again.');
+      }
     } finally {
-      setLoading(false); setRefreshing(false);
+      if (activeScopeRef.current === requestScope) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [identity]);
+  }, [identity, scopeKey]);
 
   const reconcilePending = useCallback(async (attempt: PendingAttempt, duplicateConflict = false) => {
-    if (!identity) return;
+    if (!identity || !scopeKey) return;
+    const requestScope = scopeKey;
     duplicateConflict = duplicateConflict || attempt.duplicateConflict === true;
     if (duplicateConflict) {
       const blockedAttempt: PendingAttempt = { ...attempt, duplicateConflict: true };
       try {
         await writePendingAttempt(identity.worker.id, blockedAttempt);
+        if (activeScopeRef.current !== requestScope) return;
         setPending(blockedAttempt);
         attempt = blockedAttempt;
       } catch {
@@ -226,6 +240,7 @@ export default function StockoutsScreen() {
       const { data, error: queryError } = await getSupabaseClient().from('stockout_cases')
         .select('id').eq('id', attempt.id).eq('shc_facility_id', identity.facility.id)
         .eq('submitted_by_worker_id', identity.worker.id).maybeSingle();
+      if (activeScopeRef.current !== requestScope) return;
       if (queryError) throw queryError;
       if (data) {
         await clearPendingAttempt(identity.worker.id);
@@ -248,9 +263,11 @@ export default function StockoutsScreen() {
         setPendingMessage('This is an older attempt without a saved submission payload. Do not create another case until an administrator confirms whether it was received.');
       }
     } catch {
-      setPendingMessage('We could not verify the previous submission. Do not resend it yet; reconnect and check the case list again.');
+      if (activeScopeRef.current === requestScope) {
+        setPendingMessage('We could not verify the previous submission. Do not resend it yet; reconnect and check the case list again.');
+      }
     }
-  }, [identity, load]);
+  }, [identity, load, scopeKey]);
 
   const retryPending = useCallback(async (attempt: PendingAttempt) => {
     if (!identity || !attempt.payload || attempt.duplicateConflict || saving) return;
@@ -291,6 +308,11 @@ export default function StockoutsScreen() {
   }, [identity, isOffline, load, reconcilePending, saving]);
 
   useEffect(() => {
+    setCases([]);
+    setServiceLink(null);
+    setPhcName(null);
+    setError(null);
+    setLoading(Boolean(identity));
     void load();
     const workerId = identity?.worker.id;
     setPendingCheckReady(false);
@@ -300,8 +322,9 @@ export default function StockoutsScreen() {
     if (!workerId) return;
 
     let active = true;
+    const requestScope = scopeKey;
     void readPendingAttempt(workerId).then((raw) => {
-      if (!active) return;
+      if (!active || activeScopeRef.current !== requestScope) return;
       if (!raw) {
         setPendingStorageBlocked(false);
         setPendingCheckReady(true);
@@ -328,13 +351,13 @@ export default function StockoutsScreen() {
         setPendingMessage('A previous submission marker could not be read. Submission is paused until the saved attempt can be recovered.');
       }
     }).catch(() => {
-      if (!active) return;
+      if (!active || activeScopeRef.current !== requestScope) return;
       setPendingStorageBlocked(true);
       setPendingCheckReady(true);
       setPendingMessage('Secure local storage could not be read. Submission is paused to prevent a duplicate case. Contact your administrator before clearing app data.');
     });
     return () => { active = false; };
-  }, [identity, load, reconcilePending]);
+  }, [identity, load, reconcilePending, scopeKey]);
 
   const resetForm = () => {
     setMedicine(''); setStrength(''); setObservedQty('0'); setRequestedQty('1');
