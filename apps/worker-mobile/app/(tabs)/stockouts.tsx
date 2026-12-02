@@ -242,6 +242,10 @@ export default function StockoutsScreen() {
 
   const retryPending = useCallback(async (attempt: PendingAttempt) => {
     if (!identity || !attempt.payload || attempt.duplicateConflict || saving) return;
+    if (isOffline) {
+      setPendingMessage('You appear to be offline. Reconnect before retrying this saved submission.');
+      return;
+    }
     setSaving(true);
     setPendingMessage('Retrying the saved submission with its original case ID…');
     try {
@@ -272,7 +276,7 @@ export default function StockoutsScreen() {
     } finally {
       setSaving(false);
     }
-  }, [identity, load, reconcilePending, saving]);
+  }, [identity, isOffline, load, reconcilePending, saving]);
 
   useEffect(() => {
     void load();
@@ -461,11 +465,11 @@ export default function StockoutsScreen() {
           <Text style={muted(11)}>Do not clear app data or create another case until the saved attempt has been checked.</Text>
         </Card> : null}
 
-        {pending ? <Card style={styles.pendingCard}>
+        {pending && !pendingStorageBlocked ? <Card style={styles.pendingCard}>
           <View style={styles.pendingHeader}><AlertCircle size={20} color={theme.colors.warning} /><Text style={[styles.pendingTitle, text(14)]}>Submission needs verification</Text></View>
           <Text style={[styles.stateBody, muted(12)]}>{pendingMessage ?? 'A previous submission may have been interrupted.'}</Text>
-          <Button label="Verify previous submission" variant="secondary" onPress={() => void reconcilePending(pending)} disabled={saving} />
-          {pending.payload && !pending.duplicateConflict ? <Button label="Retry same submission" onPress={() => void retryPending(pending)} loading={saving} disabled={saving} /> : null}
+          <Button label="Verify previous submission" variant="secondary" onPress={() => void reconcilePending(pending)} disabled={saving || isOffline} />
+          {pending.payload && !pending.duplicateConflict ? <Button label="Retry same submission" onPress={() => void retryPending(pending)} loading={saving} disabled={saving || isOffline} /> : null}
           <Text style={muted(11)}>{pending.duplicateConflict ? 'Retry is disabled because the database already reports this case ID. Administrator verification is required.' : 'The retry uses the original case ID and saved details. Do not create a separate case.'}</Text>
         </Card> : null}
 
