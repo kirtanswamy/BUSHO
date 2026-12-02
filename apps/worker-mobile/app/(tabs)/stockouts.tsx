@@ -205,7 +205,7 @@ export default function StockoutsScreen() {
     }
   }, [identity]);
 
-  const reconcilePending = useCallback(async (attempt: PendingAttempt) => {
+  const reconcilePending = useCallback(async (attempt: PendingAttempt, duplicateConflict = false) => {
     if (!identity) return;
     setPendingMessage('Checking whether the previous submission reached BUSHO…');
     try {
@@ -218,6 +218,8 @@ export default function StockoutsScreen() {
         setPending(null);
         setPendingMessage('Your submission was received. The case list has been refreshed.');
         await load(true);
+      } else if (attempt.payload && duplicateConflict) {
+        setPendingMessage('The database reports that this case ID already exists, but it is not visible in your worker account. Do not retry again or create another case. Ask your administrator to verify the case and facility access.');
       } else if (attempt.payload) {
         setPendingMessage('No case is visible yet. You can safely retry the exact saved submission using the same case ID.');
       } else {
@@ -238,7 +240,7 @@ export default function StockoutsScreen() {
         if (insertError.code === '23505' || !DEFINITIVE_REJECTION_CODES.has(insertError.code ?? '')) {
           setPending(attempt);
           setPendingMessage('BUSHO returned an uncertain response. The saved submission is being checked; do not create a second case.');
-          await reconcilePending(attempt);
+          await reconcilePending(attempt, insertError.code === '23505');
           return;
         }
         await clearPendingAttempt(identity.worker.id);
@@ -272,13 +274,18 @@ export default function StockoutsScreen() {
         return;
       }
       try {
-        const attempt = JSON.parse(raw) as PendingAttempt;
-        if (attempt.id && attempt.createdAt) {
-          setPendingStorageBlocked(false);
-          setPending(attempt);
-          setPendingMessage('A previous submission may have been interrupted. Verify its status before creating another case.');
-          void reconcilePending(attempt);
-        }
+        const attempt = JSON.parse(raw) as Partial<PendingAttempt>;
+        const validId = typeof attempt.id === 'string'
+          && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attempt.id);
+        const validDate = typeof attempt.createdAt === 'string' && Number.isFinite(Date.parse(attempt.createdAt));
+        const validPayload = attempt.payload === undefined
+          || (typeof attempt.payload === 'object' && attempt.payload !== null && attempt.payload.id === attempt.id);
+        if (!validId || !validDate || !validPayload) throw new Error('Invalid pending submission record');
+        const recovered = attempt as PendingAttempt;
+        setPendingStorageBlocked(false);
+        setPending(recovered);
+        setPendingMessage('A previous submission may have been interrupted. Verify its status before creating another case.');
+        void reconcilePending(recovered);
       } catch {
         setPendingStorageBlocked(true);
         setPendingMessage('A previous submission marker could not be read. Submission is paused until the saved attempt can be recovered.');
@@ -347,7 +354,7 @@ export default function StockoutsScreen() {
         if (uncertain) {
           setPending(attempt);
           setPendingMessage('BUSHO returned an uncertain response. Checking whether the case was saved…');
-          await reconcilePending(attempt);
+          await reconcilePending(attempt, insertError.code === '23505');
           return;
         }
         await clearPendingAttempt(identity.worker.id);
