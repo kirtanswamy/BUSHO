@@ -84,13 +84,19 @@ export const secureSessionStorage = {
     }
 
     if (previous) {
-      await deleteGeneration(key, previous.generation, previous.count);
+      // The new manifest is already committed. Old-generation cleanup is best-effort:
+      // failure here must not make callers believe the new value was not persisted.
+      await deleteGeneration(key, previous.generation, previous.count).catch(() => undefined);
     }
   },
 
   async removeItem(key: string): Promise<void> {
     const manifest = await readManifest(key);
     await SecureStore.deleteItemAsync(manifestKey(key));
-    if (manifest) await deleteGeneration(key, manifest.generation, manifest.count);
+    if (manifest) {
+      // Deleting the manifest is the logical removal. Orphaned chunks are inaccessible
+      // and can be cleaned up later; cleanup failures must not resurrect a queue state.
+      await deleteGeneration(key, manifest.generation, manifest.count).catch(() => undefined);
+    }
   },
 };
