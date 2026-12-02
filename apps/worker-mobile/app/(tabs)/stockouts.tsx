@@ -293,9 +293,15 @@ export default function StockoutsScreen() {
   useEffect(() => {
     void load();
     const workerId = identity?.worker.id;
-    if (!workerId) return;
     setPendingCheckReady(false);
+    setPending(null);
+    setPendingStorageBlocked(false);
+    setPendingMessage(null);
+    if (!workerId) return;
+
+    let active = true;
     void readPendingAttempt(workerId).then((raw) => {
+      if (!active) return;
       if (!raw) {
         setPendingStorageBlocked(false);
         setPendingCheckReady(true);
@@ -322,10 +328,12 @@ export default function StockoutsScreen() {
         setPendingMessage('A previous submission marker could not be read. Submission is paused until the saved attempt can be recovered.');
       }
     }).catch(() => {
+      if (!active) return;
       setPendingStorageBlocked(true);
       setPendingCheckReady(true);
       setPendingMessage('Secure local storage could not be read. Submission is paused to prevent a duplicate case. Contact your administrator before clearing app data.');
     });
+    return () => { active = false; };
   }, [identity, load, reconcilePending]);
 
   const resetForm = () => {
