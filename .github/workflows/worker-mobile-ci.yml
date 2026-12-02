@@ -1,0 +1,50 @@
+name: Worker Mobile CI
+
+on:
+  push:
+    branches: [expo-go]
+    paths:
+      - "apps/worker-mobile/**"
+      - ".github/workflows/worker-mobile-ci.yml"
+  pull_request:
+    paths:
+      - "apps/worker-mobile/**"
+      - ".github/workflows/worker-mobile-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worker-mobile-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Typecheck, Expo Doctor, Android bundle
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/worker-mobile
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.x
+          cache: npm
+          cache-dependency-path: apps/worker-mobile/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: TypeScript
+        run: npm run typecheck
+
+      - name: Expo Doctor
+        run: npx expo-doctor
+
+      - name: Export Android JavaScript bundle
+        run: npx expo export --platform android
