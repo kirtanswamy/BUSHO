@@ -56,7 +56,7 @@ type StockoutInsert = {
   status: 'submitted_to_phc';
   data_mode: 'operational' | 'synthetic_demo';
 };
-type PendingAttempt = { id: string; createdAt: string; payload?: StockoutInsert };
+type PendingAttempt = { id: string; createdAt: string; payload?: StockoutInsert; duplicateConflict?: boolean };
 const PENDING_KEY = '@busho/worker-mobile/pending-stockout-create/v1';
 const pendingKeyFor = (workerId: string) => `${PENDING_KEY}/${workerId}`;
 const DEFINITIVE_REJECTION_CODES = new Set(['42501', '23502', '23503', '23514', '22P02', '22003', '22001']);
@@ -207,6 +207,7 @@ export default function StockoutsScreen() {
 
   const reconcilePending = useCallback(async (attempt: PendingAttempt, duplicateConflict = false) => {
     if (!identity) return;
+    duplicateConflict = duplicateConflict || attempt.duplicateConflict === true;
     setPendingMessage('Checking whether the previous submission reached BUSHO…');
     try {
       const { data, error: queryError } = await getSupabaseClient().from('stockout_cases')
@@ -219,7 +220,15 @@ export default function StockoutsScreen() {
         setPendingMessage('Your submission was received. The case list has been refreshed.');
         await load(true);
       } else if (attempt.payload && duplicateConflict) {
-        setPendingMessage('The database reports that this case ID already exists, but it is not visible in your worker account. Do not retry again or create another case. Ask your administrator to verify the case and facility access.');
+        const blockedAttempt: PendingAttempt = { ...attempt, duplicateConflict: true };
+        try {
+          await writePendingAttempt(identity.worker.id, blockedAttempt);
+          setPending(blockedAttempt);
+          setPendingMessage('The database reports that this case ID already exists, but it is not visible in your worker account. Do not retry again or create another case. Ask your administrator to verify the case and facility access.');
+        } catch {
+          setPendingStorageBlocked(true);
+          setPendingMessage('A duplicate case ID was reported but its status could not be stored securely. Submission is paused. Ask your administrator to verify the case before continuing.');
+        }
       } else if (attempt.payload) {
         setPendingMessage('No case is visible yet. You can safely retry the exact saved submission using the same case ID.');
       } else {
@@ -231,7 +240,7 @@ export default function StockoutsScreen() {
   }, [identity, load]);
 
   const retryPending = useCallback(async (attempt: PendingAttempt) => {
-    if (!identity || !attempt.payload || saving) return;
+    if (!identity || !attempt.payload || attempt.duplicateConflict || saving) return;
     setSaving(true);
     setPendingMessage('Retrying the saved submission with its original case ID…');
     try {
@@ -280,12 +289,13 @@ export default function StockoutsScreen() {
         const validDate = typeof attempt.createdAt === 'string' && Number.isFinite(Date.parse(attempt.createdAt));
         const validPayload = attempt.payload === undefined
           || (typeof attempt.payload === 'object' && attempt.payload !== null && attempt.payload.id === attempt.id);
-        if (!validId || !validDate || !validPayload) throw new Error('Invalid pending submission record');
+        const validConflictFlag = attempt.duplicateConflict === undefined || typeof attempt.duplicateConflict === 'boolean';
+        if (!validId || !validDate || !validPayload || !validConflictFlag) throw new Error('Invalid pending submission record');
         const recovered = attempt as PendingAttempt;
         setPendingStorageBlocked(false);
         setPending(recovered);
         setPendingMessage('A previous submission may have been interrupted. Verify its status before creating another case.');
-        void reconcilePending(recovered);
+        void reconcilePending(recovered, recovered.duplicateConflict === true);
       } catch {
         setPendingStorageBlocked(true);
         setPendingMessage('A previous submission marker could not be read. Submission is paused until the saved attempt can be recovered.');
@@ -446,8 +456,8 @@ export default function StockoutsScreen() {
           <View style={styles.pendingHeader}><AlertCircle size={20} color={theme.colors.warning} /><Text style={[styles.pendingTitle, text(14)]}>Submission needs verification</Text></View>
           <Text style={[styles.stateBody, muted(12)]}>{pendingMessage ?? 'A previous submission may have been interrupted.'}</Text>
           <Button label="Verify previous submission" variant="secondary" onPress={() => void reconcilePending(pending)} disabled={saving} />
-          {pending.payload ? <Button label="Retry same submission" onPress={() => void retryPending(pending)} loading={saving} disabled={saving} /> : null}
-          <Text style={muted(11)}>The retry uses the original case ID and saved details. Do not create a separate case.</Text>
+          {pending.payload && !pending.duplicateConflict ? <Button label="Retry same submission" onPress={() => void retryPending(pending)} loading={saving} disabled={saving} /> : null}
+          <Text style={muted(11)}>{pending.duplicateConflict ? 'Retry is disabled because the database already reports this case ID. Administrator verification is required.' : 'The retry uses the original case ID and saved details. Do not create a separate case.'}</Text>
         </Card> : null}
 
         {coordinationReady && !pending && !pendingStorageBlocked ? <Button label="Record a stockout observation" onPress={() => { resetForm(); setFormOpen(true); }} style={styles.createButton} /> : null}
