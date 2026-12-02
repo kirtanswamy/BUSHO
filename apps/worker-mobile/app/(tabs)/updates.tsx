@@ -48,6 +48,32 @@ function formatDate(value: string) {
   return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  draft: 'Draft',
+  submitted_to_phc: 'Submitted to PHC',
+  acknowledged_by_phc: 'Acknowledged by PHC',
+  under_phc_review: 'Under PHC review',
+  clarification_requested: 'Clarification requested',
+  resubmitted: 'Resubmitted',
+  accepted_for_phc_action: 'Accepted for action',
+  phc_cannot_fulfil: 'PHC unable to fulfil',
+  official_indent_submitted: 'Indent reference recorded',
+  upstream_supply_received_at_phc: 'Supply received at PHC',
+  phc_handover_recorded: 'Handover recorded',
+  collected_by_shc: 'Collected by SHC',
+  partially_received_at_shc: 'Partially received at SHC',
+  discrepancy_recorded: 'Receipt discrepancy',
+  no_receipt_recorded: 'No receipt recorded',
+  received_at_shc: 'Received at SHC',
+  closed: 'Closed',
+  cancelled: 'Cancelled',
+};
+
+function formatStatus(value: string | null) {
+  if (!value) return null;
+  return STATUS_LABELS[value] ?? value.replace(/_/g, ' ');
+}
+
 export default function FieldUpdatesScreen() {
   const { identity } = useAuth();
   const { theme, typeScale } = useTheme();
@@ -138,9 +164,14 @@ export default function FieldUpdatesScreen() {
                   <Card style={styles.eventCard}>
                     <View style={styles.eventTop}>
                       <Text style={[styles.eventTitle, text(14)]}>{action.title}</Text>
-                      <StatusPill label={action.title} tone={action.tone} />
+                      <StatusPill label={action.tone === 'neutral' ? 'Recorded' : action.tone === 'success' ? 'Completed step' : action.tone === 'warning' ? 'Attention' : action.tone === 'danger' ? 'Issue recorded' : 'In progress'} tone={action.tone} />
                     </View>
                     {medicine ? <Text style={[styles.medicine, muted(12)]}>{medicine.medicine_name} · {medicine.medicine_strength_form}</Text> : null}
+                    {event.status_from || event.status_to ? <View style={[styles.transition, { backgroundColor: theme.colors.surfaceSubtle }]}>
+                      {event.status_from ? <View style={styles.statusValue}><Text style={[styles.statusCaption, muted(9)]}>FROM</Text><Text style={[styles.statusText, muted(11)]}>{formatStatus(event.status_from)}</Text></View> : null}
+                      <View style={[styles.transitionArrow, { backgroundColor: theme.colors.border }]} />
+                      <View style={styles.statusValue}><Text style={[styles.statusCaption, muted(9)]}>CURRENT STEP</Text><Text style={[styles.statusText, text(11)]}>{formatStatus(event.status_to) ?? 'Status updated'}</Text></View>
+                    </View> : null}
                     <View style={styles.dateRow}>
                       <CalendarDays size={14} color={theme.colors.textMuted} />
                       <Text style={muted(11)}>{formatDate(event.created_at)}</Text>
@@ -184,6 +215,11 @@ const styles = StyleSheet.create({
   line: { width: 2, flex: 1, marginTop: 4 },
   eventCard: { flex: 1, padding: 13, gap: 8 },
   eventTop: { gap: 7, alignItems: 'flex-start' },
+  transition: { width: '100%', borderRadius: 12, padding: 11, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  statusValue: { flex: 1, gap: 3 },
+  statusCaption: { fontWeight: '800', letterSpacing: 0.8 },
+  statusText: { fontWeight: '700', textTransform: 'capitalize', lineHeight: 16 },
+  transitionArrow: { width: 1, height: 27 },
   eventTitle: { fontWeight: '800' },
   medicine: { lineHeight: 18 },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
