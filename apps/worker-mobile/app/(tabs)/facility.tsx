@@ -1,7 +1,7 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Building2, Check, ChevronRight, Languages, LogOut, ShieldCheck, SlidersHorizontal, Type, UserRound } from 'lucide-react-native';
+import { Building2, Check, Languages, LogOut, ShieldCheck, SlidersHorizontal, Type, UserRound } from 'lucide-react-native';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ConnectivityBanner } from '@/components/ui/ConnectivityBanner';
@@ -54,7 +54,6 @@ export default function FacilityScreen() {
               <Text style={[styles.detailLabel, muted(10)]}>PREFERRED LANGUAGE</Text>
               <Text style={[styles.value, text(14)]}>{identity.worker.preferredLanguage}</Text>
             </View>
-            <ChevronRight size={17} color={theme.colors.textSubtle} />
           </View>
         </Card>
 
