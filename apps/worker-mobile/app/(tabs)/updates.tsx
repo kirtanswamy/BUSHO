@@ -15,7 +15,7 @@ type CaseEvent = {
   stockout_case_id: string;
   action: string;
   status_from: string | null;
-  status_to: string;
+  status_to: string | null;
   note: string | null;
   external_reference: string | null;
   quantity: number | null;
@@ -28,6 +28,7 @@ const ACTIONS: Record<string, { title: string; tone: StatusTone }> = {
   worker_submitted_to_phc: { title: 'Submitted to PHC', tone: 'info' },
   phc_acknowledged: { title: 'PHC acknowledged', tone: 'info' },
   phc_availability_observed: { title: 'PHC availability observation updated', tone: 'info' },
+  stockout_case_updated: { title: 'Case information updated', tone: 'neutral' },
   phc_review_started: { title: 'PHC review started', tone: 'info' },
   phc_clarification_requested: { title: 'Clarification requested', tone: 'warning' },
   worker_resubmitted: { title: 'Worker resubmitted', tone: 'info' },
