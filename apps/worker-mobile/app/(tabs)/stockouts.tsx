@@ -374,7 +374,8 @@ export default function StockoutsScreen() {
   const text = (size: number) => ({ color: theme.colors.text, fontSize: size * typeScale });
   const muted = (size: number) => ({ color: theme.colors.textMuted, fontSize: size * typeScale });
   const coordinationReady = Boolean(serviceLink && phcName);
-  const completedStatuses = new Set(['closed', 'cancelled', 'received_at_shc']);
+  // Receipt at SHC is a workflow milestone; only explicit closure/cancellation is terminal.
+  const completedStatuses = new Set(['closed', 'cancelled']);
   const visibleCases = cases.filter((item) => caseFilter === 'all'
     || (caseFilter === 'completed' ? completedStatuses.has(item.status) : !completedStatuses.has(item.status)));
   const filterOptions = [
