@@ -27,7 +27,7 @@ An Expo Go-compatible React Native app for the SHC health-worker workflow. This 
    npm install
    npx expo install --check
    npm run typecheck
-   npx expo-doctor
+   npm run doctor
    npm start
    ```
 
@@ -102,6 +102,50 @@ M1.3 does not yet connect operational stockout or receipt-evidence queries. Thos
 - The case list currently loads the latest 50 cases for the signed-in worker and assigned SHC; it does not claim to be an unlimited history.
 - Pending submissions are persisted in SecureStore, validated on recovery, reconciled against the server, and prevented from being silently duplicated. A duplicate-ID conflict that is not visible to the worker remains blocked for administrator verification.
 - This milestone is an app-side implementation pass. It does not authorize new production database grants, change the official workflow, or establish production readiness.
+
+
+## EAS build and release setup
+
+The EAS profiles are defined in `eas.json`:
+
+- `preview`: internal Android APK, using the EAS `preview` environment. Configure this environment with the BUSHO-Demo Supabase URL and publishable key.
+- `production`: store distribution build, using the EAS `production` environment and remote auto-incremented build numbers.
+
+### One-time EAS project link
+
+From `apps/worker-mobile`, sign in with the Expo account that owns this app and link the project:
+
+```sh
+npx eas-cli login
+npx eas-cli init
+```
+
+Commit the `extra.eas.projectId` that EAS adds to `app.json`. Do not invent or share the project ID between unrelated Expo accounts.
+
+### Configure build-time Supabase variables
+
+Create these two variables in the EAS **preview** environment using the Expo dashboard or `eas env:set`:
+
+- `EXPO_PUBLIC_SUPABASE_URL`: BUSHO-Demo project URL (plaintext).
+- `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: BUSHO-Demo publishable key (sensitive visibility).
+
+The `EXPO_PUBLIC_` prefix means these values are included in the client app bundle. A publishable key is intended for client use; never configure a service-role or secret key in the mobile app. Keep the preview environment pointed at synthetic/demo data.
+
+The production EAS environment should only be configured with the production URL and publishable key when the production app rollout is approved. **Do not enable stockout writes in production** until the required database grants are reviewed, recorded in a version-controlled migration, and deliberately deployed. The existing worker INSERT/UPDATE grant was applied to BUSHO-Demo only.
+
+### Build commands
+
+```sh
+# Internal Android APK for controlled pilot testing
+npx eas-cli build --platform android --profile preview
+
+# Store builds (Android AAB and iOS archive)
+npx eas-cli build --platform all --profile production
+```
+
+EAS will prompt for Android/iOS signing credentials when needed. Keep those credentials in Expo's credential manager; never commit keystores, provisioning profiles, certificates, or service secrets.
+
+Before a public release, complete the synthetic acceptance test, verify sign-in and role/facility scoping on real devices, review privacy and accessibility, and confirm that the selected Supabase environment matches the intended rollout.
 
 ## Verification and release boundary
 
