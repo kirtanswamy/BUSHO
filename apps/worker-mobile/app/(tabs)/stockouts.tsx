@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView,
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertCircle, CalendarDays, ClipboardList, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react-native';
 import { Button } from '@/components/ui/Button';
+import { ConnectivityBanner } from '@/components/ui/ConnectivityBanner';
 import { Card } from '@/components/ui/Card';
 import { FieldInput } from '@/components/ui/FieldInput';
 import { StatusPill, StatusTone } from '@/components/ui/StatusPill';
@@ -387,6 +388,7 @@ export default function StockoutsScreen() {
             style={[styles.refresh, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}><RefreshCw size={19} color={theme.colors.primary} /></Pressable>
         </View>
         {identity?.facility.isSynthetic ? <StatusPill label="Synthetic Pilot" tone="warning" /> : null}
+        <ConnectivityBanner />
 
         <Card style={styles.linkCard}>
           <View style={styles.linkRow}>
