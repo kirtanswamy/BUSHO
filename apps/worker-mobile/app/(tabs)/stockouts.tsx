@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { secureSessionStorage } from '@/lib/supabase/secure-storage';
+import { useNetworkState } from 'expo-network';
 import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertCircle, CalendarDays, ClipboardList, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react-native';
@@ -135,6 +136,8 @@ function dateAtLocalNoon(value: string) {
 export default function StockoutsScreen() {
   const { identity } = useAuth();
   const { theme, typeScale } = useTheme();
+  const networkState = useNetworkState();
+  const isOffline = networkState.isConnected === false || networkState.isInternetReachable === false;
   const [cases, setCases] = useState<StockoutCase[]>([]);
   const [phcName, setPhcName] = useState<string | null>(null);
   const [serviceLink, setServiceLink] = useState<ServiceLink | null>(null);
@@ -292,6 +295,10 @@ export default function StockoutsScreen() {
 
   const submitCase = async () => {
     if (!identity || !serviceLink || saving || pending || pendingStorageBlocked) return;
+    if (isOffline) {
+      setFormError('You appear to be offline. Your form is still here; reconnect before submitting.');
+      return;
+    }
     const cleanMedicine = medicine.trim();
     const cleanStrength = strength.trim();
     const observed = Number(observedQty);
@@ -465,6 +472,7 @@ export default function StockoutsScreen() {
             <Pressable accessibilityRole="button" accessibilityLabel="Close form" disabled={saving} onPress={() => setFormOpen(false)} style={styles.close}><X size={22} color={theme.colors.text} /></Pressable>
           </View>
           <ScrollView contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
+            <ConnectivityBanner />
             <View style={[styles.notice, { backgroundColor: theme.colors.infoSurface }]}><ShieldCheck size={17} color={theme.colors.primary} /><Text style={[styles.noticeText, muted(12)]}>Record what was physically observed at {identity?.facility.name}. Do not enter patient details.</Text></View>
             <FieldInput label="Medicine name" required value={medicine} onChangeText={setMedicine} placeholder="Enter the medicine name" maxLength={120} returnKeyType="next" />
             <FieldInput label="Strength / form" required value={strength} onChangeText={setStrength} placeholder="e.g. 500 mg tablet" maxLength={120} returnKeyType="next" />
@@ -480,7 +488,7 @@ export default function StockoutsScreen() {
             <FieldInput label="Additional note (optional)" value={note} onChangeText={setNote} placeholder="Brief factual context; no patient information" multiline maxLength={500} style={styles.noteInput} />
             {formError ? <Text accessibilityLiveRegion="polite" style={[styles.formError, { color: theme.colors.danger }]}>{formError}</Text> : null}
             <View style={[styles.notice, { backgroundColor: theme.colors.warningSurface }]}><AlertCircle size={17} color={theme.colors.warning} /><Text style={[styles.noticeText, { color: theme.colors.warning, fontSize: 12 * typeScale }]}>Submitting sends this dated observation to the verified PHC. It does not represent an official procurement request.</Text></View>
-            <Button label="Submit to PHC" onPress={() => void submitCase()} loading={saving} disabled={saving} />
+            <Button label="Submit to PHC" onPress={() => void submitCase()} loading={saving} disabled={saving || isOffline} />
             <Pressable accessibilityRole="button" disabled={saving} onPress={() => setFormOpen(false)} style={styles.cancel}><Text style={[styles.cancelText, { color: theme.colors.textMuted, fontSize: 14 * typeScale }]}>Cancel</Text></Pressable>
           </ScrollView>
         </SafeAreaView>
