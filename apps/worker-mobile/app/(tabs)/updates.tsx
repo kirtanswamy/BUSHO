@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertCircle, CalendarDays, FileCheck2, RefreshCw } from 'lucide-react-native';
@@ -26,6 +27,8 @@ const ACTIONS: Record<string, { title: string; tone: StatusTone }> = {
   worker_draft_created: { title: 'Case draft created', tone: 'neutral' },
   worker_submitted_to_phc: { title: 'Submitted to PHC', tone: 'info' },
   phc_acknowledged: { title: 'PHC acknowledged', tone: 'info' },
+  phc_availability_observed: { title: 'PHC availability observation updated', tone: 'info' },
+  stockout_case_updated: { title: 'Case information updated', tone: 'neutral' },
   phc_review_started: { title: 'PHC review started', tone: 'info' },
   phc_clarification_requested: { title: 'Clarification requested', tone: 'warning' },
   worker_resubmitted: { title: 'Worker resubmitted', tone: 'info' },
@@ -77,6 +80,9 @@ function formatStatus(value: string | null) {
 export default function FieldUpdatesScreen() {
   const { identity } = useAuth();
   const { theme, typeScale } = useTheme();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ caseId?: string }>();
+  const caseId = typeof params.caseId === 'string' && params.caseId.trim() ? params.caseId : null;
   const [events, setEvents] = useState<CaseEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -88,13 +94,13 @@ export default function FieldUpdatesScreen() {
     else setLoading(true);
     setError(null);
     try {
-      const { data, error: queryError } = await getSupabaseClient()
+      let query = getSupabaseClient()
         .from('stockout_case_events')
         .select('id, stockout_case_id, action, status_from, status_to, note, external_reference, quantity, created_at, stockout_cases!inner(medicine_name, medicine_strength_form, shc_facility_id, submitted_by_worker_id)')
         .eq('stockout_cases.shc_facility_id', identity.facility.id)
-        .eq('stockout_cases.submitted_by_worker_id', identity.worker.id)
-        .order('created_at', { ascending: false })
-        .limit(50);
+        .eq('stockout_cases.submitted_by_worker_id', identity.worker.id);
+      if (caseId) query = query.eq('stockout_case_id', caseId);
+      const { data, error: queryError } = await query.order('created_at', { ascending: false }).limit(50);
       if (queryError) throw queryError;
       setEvents((data ?? []) as unknown as CaseEvent[]);
     } catch {
@@ -103,7 +109,7 @@ export default function FieldUpdatesScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [identity]);
+  }, [identity, caseId]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -120,8 +126,8 @@ export default function FieldUpdatesScreen() {
         <View style={styles.header}>
           <View style={styles.flex}>
             <Text style={[styles.eyebrow, muted(11)]}>CASE FOLLOW-UP</Text>
-            <Text style={[styles.title, text(25)]}>Field updates</Text>
-            <Text style={[styles.subtitle, muted(14)]}>A dated history of actions on your cases.</Text>
+            <Text style={[styles.title, text(25)]}>{caseId ? 'Case history' : 'Field updates'}</Text>
+            <Text style={[styles.subtitle, muted(14)]}>{caseId ? 'A dated history for the selected stockout case.' : 'A dated history of actions on your cases.'}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Refresh field updates" onPress={() => void load(true)} hitSlop={10} style={[styles.refresh, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
             <RefreshCw size={19} color={theme.colors.primary} />
@@ -129,6 +135,9 @@ export default function FieldUpdatesScreen() {
         </View>
         {identity?.facility.isSynthetic ? <StatusPill label="Synthetic Pilot" tone="warning" /> : null}
         <ConnectivityBanner />
+        {caseId ? <Pressable accessibilityRole="button" onPress={() => router.replace('/(tabs)/updates' as never)} style={styles.backLink}>
+          <Text style={{ color: theme.colors.primary, fontSize: 12 * typeScale, fontWeight: '800' }}>← View all field updates</Text>
+        </Pressable> : null}
 
         {loading ? (
           <Card style={styles.stateCard}><ActivityIndicator color={theme.colors.primary} /><Text style={muted(13)}>Loading case updates…</Text></Card>
@@ -142,8 +151,8 @@ export default function FieldUpdatesScreen() {
         ) : events.length === 0 ? (
           <Card style={styles.stateCard}>
             <View style={[styles.iconTile, { backgroundColor: theme.colors.infoSurface }]}><FileCheck2 size={23} color={theme.colors.primary} /></View>
-            <Text style={[styles.stateTitle, text(17)]}>No case updates yet</Text>
-            <Text style={[styles.stateBody, muted(13)]}>When a case moves through the SHC–PHC workflow, its recorded actions will appear here.</Text>
+            <Text style={[styles.stateTitle, text(17)]}>{caseId ? 'No updates for this case yet' : 'No case updates yet'}</Text>
+            <Text style={[styles.stateBody, muted(13)]}>{caseId ? 'No timeline events are visible for this case yet. Refresh later to check for a PHC response.' : 'When a case moves through the SHC–PHC workflow, its recorded actions will appear here.'}</Text>
             <View style={[styles.notice, { backgroundColor: theme.colors.surfaceSubtle }]}>
               <FileCheck2 size={17} color={theme.colors.success} />
               <Text style={[styles.noticeText, muted(12)]}>This timeline uses the existing case event history. It does not create a separate reporting process.</Text>
@@ -207,6 +216,7 @@ const styles = StyleSheet.create({
   noticeText: { flex: 1, lineHeight: 18 },
   retry: { minHeight: 44, justifyContent: 'center' },
   retryText: { fontWeight: '800' },
+  backLink: { minHeight: 38, justifyContent: 'center', alignSelf: 'flex-start' },
   timeline: { gap: 12, marginTop: 4 },
   sectionTitle: { fontWeight: '800', marginBottom: 3 },
   eventRow: { flexDirection: 'row', gap: 10 },
