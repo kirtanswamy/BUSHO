@@ -7,19 +7,19 @@ An Expo Go-compatible React Native app for the SHC health-worker workflow. This 
 - Run this package from this directory; do not add mobile dependencies to the repository root.
 - Expo SDK 58 / React Native 0.88; no custom native prebuilds or custom native modules.
 - Supabase is authoritative for identity, access, workflow state, and audit history.
-- Auth sessions use chunked Expo SecureStore. Operational drafts/queues must never contain auth tokens.
+- Auth sessions use chunked Expo SecureStore. Operational pending-submission payloads are also stored in SecureStore; auth tokens are never embedded in operational queue records.
 - Do not run or add hosted/production database migrations from this app branch.
 - No patient-identifiable data, diagnoses, or clinical encounter records.
 - Do not infer CHO/ANM cadre from the app role.
 - No medicine catalogue or EDL quick-picks until state mappings are verified and approved.
 - Fixed unit chips are a UI convenience, not a medicine master.
-- Interrupted writes are uncertain until reconciled against the server; never silently retry.
+- Interrupted writes are uncertain until reconciled against the server; never silently retry. A retry reuses the original case UUID. Duplicate-ID conflicts remain blocked when the case is not visible to the worker.
 - Quantities are dated physical observations, never official/live inventory.
 - Show Synthetic Pilot whenever synthetic records are active.
 
 ## Local setup
 
-1. Use Node.js 20 LTS or a version supported by the pinned Expo SDK.
+1. Use Node.js 22.13 or newer on the 22.x line (or a supported Node.js 24.3+ release) for Expo SDK 58. Use an even-numbered supported Node.js release.
 2. Copy `.env.example` to `.env`; set the Supabase URL and publishable key. Never use a service-role key in an Expo public variable.
 3. From this directory run:
 
@@ -85,7 +85,26 @@ M1.3 does not yet connect operational stockout or receipt-evidence queries. Thos
 - Submissions are sent directly to the existing `stockout_cases` table with the verified SHC, PHC, worker, and matching operational/synthetic data mode. The database transition guard and RLS policies remain authoritative.
 - The app does not use a medicine catalogue, infer medicine standards, collect patient information, or claim official procurement.
 - Only explicit submission to PHC is offered. Draft editing is not represented as complete in this milestone.
-- A worker-scoped local attempt marker is written before the network request. If the request is interrupted, the app queries the server using that exact case UUID and does not automatically retry or generate a second case.
+- A worker-scoped pending submission is written to chunked SecureStore before the network request. Legacy AsyncStorage markers are migrated on read. If the request is interrupted, the app queries the server using the exact case UUID; an explicit retry reuses the same UUID and payload. Duplicate-ID conflicts that are not visible under worker access are blocked for administrator verification.
 - The demo project's authenticated role has table-level `INSERT` and `UPDATE` on `stockout_cases`; RLS remains enabled and existing role/ownership policies and database transition/field-ownership triggers remain in force. No DELETE grant was added. This permission change was applied directly to BUSHO-Demo only; it was not applied to BUSHO production and is not yet represented by a checked-in migration.
 - No schema, columns, workflow triggers, RLS policies, or production settings were changed.
 - Before enabling writes in any other environment, review and promote the exact grants through a version-controlled migration.
+
+
+## M1.6 — worker experience and reliability pass
+
+- Home uses a clearer facility-focused workspace layout and direct navigation to Stockouts and Field Updates.
+- Shared UI surfaces, buttons, form fields, and the safe-area-aware floating tab dock have been refined.
+- Facility & Profile exposes persisted A-/A/A+ text sizing and Standard / High Contrast display preferences. These are local display preferences, not permissions or role settings.
+- Connectivity banners appear across worker tabs. Stockout submission is disabled while the device reports offline, without discarding the open form.
+- Stockouts supports All / Active / Completed filters and search across medicine, strength/form, and status. Only explicit `closed` and `cancelled` states are counted as completed; reaching SHC is not by itself treated as case closure.
+- Each case links to a focused Field Updates timeline. The timeline displays the event action and the recorded status transition, including PHC availability observations and generic case updates.
+- The case list currently loads the latest 50 cases for the signed-in worker and assigned SHC; it does not claim to be an unlimited history.
+- Pending submissions are persisted in SecureStore, validated on recovery, reconciled against the server, and prevented from being silently duplicated. A duplicate-ID conflict that is not visible to the worker remains blocked for administrator verification.
+- This milestone is an app-side implementation pass. It does not authorize new production database grants, change the official workflow, or establish production readiness.
+
+## Verification and release boundary
+
+- The last user-reported local verification before M1.6 changes passed `npm run typecheck` and `npx expo-doctor` (20/20). M1.6 changes still require a fresh local typecheck, Expo Doctor run, and device test.
+- Supabase Demo and production project availability must be checked before live integration tests. An inactive or restoring project cannot be used to verify a live workflow.
+- Expo Go is the current development/testing target. Before distribution, move to an Expo development/production build, configure EAS credentials and app identifiers, verify Android/iOS release builds, and run a controlled synthetic acceptance test. Do not promote the mobile write permission to production as part of this UI milestone.
