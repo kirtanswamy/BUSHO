@@ -161,6 +161,7 @@ export default function StockoutsScreen() {
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
   const [pendingStorageBlocked, setPendingStorageBlocked] = useState(false);
   const [caseFilter, setCaseFilter] = useState<'all' | 'active' | 'completed'>('all');
+  const [caseSearch, setCaseSearch] = useState('');
 
   const load = useCallback(async (isRefresh = false) => {
     if (!identity) return;
@@ -394,7 +395,13 @@ export default function StockoutsScreen() {
   // Receipt at SHC is a workflow milestone; only explicit closure/cancellation is terminal.
   const completedStatuses = new Set(['closed', 'cancelled']);
   const visibleCases = cases.filter((item) => caseFilter === 'all'
-    || (caseFilter === 'completed' ? completedStatuses.has(item.status) : !completedStatuses.has(item.status)));
+    || (caseFilter === 'completed' ? completedStatuses.has(item.status) : !completedStatuses.has(item.status)))
+    .filter((item) => {
+      const query = caseSearch.trim().toLocaleLowerCase();
+      return !query || item.medicine_name.toLocaleLowerCase().includes(query)
+        || item.medicine_strength_form.toLocaleLowerCase().includes(query)
+        || STATUS[item.status]?.label.toLocaleLowerCase().includes(query);
+    });
   const filterOptions = [
     { value: 'all' as const, label: 'All cases', count: cases.length },
     { value: 'active' as const, label: 'Active', count: cases.filter((item) => !completedStatuses.has(item.status)).length },
@@ -434,6 +441,8 @@ export default function StockoutsScreen() {
           <View><Text style={[styles.sectionTitle, text(19)]}>Your cases</Text><Text style={muted(12)}>Cases recorded by your worker account</Text></View>
           <Text style={[styles.count, muted(13)]}>{cases.length}</Text>
         </View>
+        {cases.length >= 50 ? <Text style={muted(11)}>Showing the latest 50 cases. Refresh to check for newer activity.</Text> : null}
+        {cases.length > 0 ? <FieldInput label="Search your cases" value={caseSearch} onChangeText={setCaseSearch} placeholder="Medicine, strength or status" returnKeyType="search" /> : null}
         {cases.length > 0 ? <View style={styles.filterRow} accessibilityRole="radiogroup">
           {filterOptions.map((option) => {
             const selected = caseFilter === option.value;
@@ -466,8 +475,8 @@ export default function StockoutsScreen() {
           : error ? <Card style={styles.stateCard}><AlertCircle size={24} color={theme.colors.danger} /><Text style={[styles.stateTitle, text(16)]}>Cases unavailable</Text><Text style={[styles.stateBody, muted(13)]}>{error}</Text><Pressable accessibilityRole="button" onPress={() => void load()} style={styles.retry}><Text style={[styles.retryText, { color: theme.colors.primary }]}>Try again</Text></Pressable></Card>
           : visibleCases.length === 0 ? <Card style={styles.stateCard}>
             <View style={[styles.iconTile, { backgroundColor: theme.colors.infoSurface }]}><ClipboardList size={23} color={theme.colors.primary} /></View>
-            <Text style={[styles.stateTitle, text(17)]}>{cases.length === 0 ? 'No stockout cases yet' : caseFilter === 'active' ? 'No active cases' : 'No completed cases'}</Text>
-            <Text style={[styles.stateBody, muted(13)]}>{cases.length === 0 ? (coordinationReady ? 'Record a dated physical observation when a medicine is unavailable at your facility.' : 'A verified SHC–PHC service link is needed before a case can be created.') : 'Try another filter to view cases in a different stage.'}</Text>
+            <Text style={[styles.stateTitle, text(17)]}>{cases.length === 0 ? 'No stockout cases yet' : caseSearch.trim() ? 'No matching cases' : caseFilter === 'active' ? 'No active cases' : 'No completed cases'}</Text>
+            <Text style={[styles.stateBody, muted(13)]}>{cases.length === 0 ? (coordinationReady ? 'Record a dated physical observation when a medicine is unavailable at your facility.' : 'A verified SHC–PHC service link is needed before a case can be created.') : caseSearch.trim() ? 'Try a different medicine name, strength or status.' : 'Try another filter to view cases in a different stage.'}</Text>
             <View style={[styles.notice, { backgroundColor: theme.colors.surfaceSubtle }]}><ShieldCheck size={17} color={theme.colors.success} /><Text style={[styles.noticeText, muted(12)]}>Only dated physical observations are represented. BUSHO is not a live or official inventory system.</Text></View>
           </Card> : visibleCases.map((item) => {
             const status = STATUS[item.status] ?? { label: 'Status update', tone: 'neutral' as StatusTone };
