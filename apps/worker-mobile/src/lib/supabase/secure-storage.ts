@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 
 const CHUNK_SIZE = 1800;
+const MAX_CHUNKS = 256;
 const PREFIX = 'busho.auth.v1';
 
 type Manifest = { version: 1; generation: string; count: number };
@@ -24,7 +25,8 @@ async function readManifest(key: string): Promise<Manifest | null> {
     typeof parsed.generation !== 'string' ||
     !/^[a-z0-9-]{1,48}$/.test(parsed.generation) ||
     !Number.isInteger(parsed.count) ||
-    (parsed.count ?? 0) < 1
+    (parsed.count ?? 0) < 1 ||
+    (parsed.count ?? 0) > MAX_CHUNKS
   ) {
     throw new Error('Secure session storage manifest is invalid.');
   }
@@ -57,6 +59,9 @@ export const secureSessionStorage = {
   async setItem(key: string, value: string): Promise<void> {
     const encoded = encodeURIComponent(value);
     const count = Math.max(1, Math.ceil(encoded.length / CHUNK_SIZE));
+    if (count > MAX_CHUNKS) {
+      throw new Error('Secure storage value exceeds the supported size limit.');
+    }
     const previous = await readManifest(key);
     const generation = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
