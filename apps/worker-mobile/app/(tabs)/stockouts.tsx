@@ -150,6 +150,7 @@ export default function StockoutsScreen() {
   const [observedQty, setObservedQty] = useState('0');
   const [requestedQty, setRequestedQty] = useState('1');
   const [unit, setUnit] = useState<StockoutUnit>('tablets');
+  const [otherUnit, setOtherUnit] = useState('');
   const [source, setSource] = useState<ObservationSource>('physical_count');
   const [observedDate, setObservedDate] = useState(todayLocal());
   const [note, setNote] = useState('');
@@ -329,7 +330,7 @@ export default function StockoutsScreen() {
 
   const resetForm = () => {
     setMedicine(''); setStrength(''); setObservedQty('0'); setRequestedQty('1');
-    setUnit('tablets'); setSource('physical_count'); setObservedDate(todayLocal());
+    setUnit('tablets'); setOtherUnit(''); setSource('physical_count'); setObservedDate(todayLocal());
     setNote(''); setFormError(null);
   };
 
@@ -341,12 +342,20 @@ export default function StockoutsScreen() {
     }
     const cleanMedicine = medicine.trim();
     const cleanStrength = strength.trim();
-    const observed = Number(observedQty);
-    const requested = Number(requestedQty);
+    const cleanObservedQty = observedQty.trim();
+    const cleanRequestedQty = requestedQty.trim();
+    const quantityPattern = /^(?:\d+|\d*\.\d+)$/;
+    const observed = Number(cleanObservedQty);
+    const requested = Number(cleanRequestedQty);
+    const cleanOtherUnit = otherUnit.trim();
     const date = dateAtLocalNoon(observedDate);
     if (!cleanMedicine || !cleanStrength) { setFormError('Enter the medicine name and strength/form.'); return; }
-    if (!Number.isFinite(observed) || observed < 0 || !Number.isFinite(requested) || requested <= 0) {
-      setFormError('Observed quantity must be zero or more, and requested quantity must be greater than zero.'); return;
+    if (!quantityPattern.test(cleanObservedQty) || !quantityPattern.test(cleanRequestedQty)
+      || !Number.isFinite(observed) || observed < 0 || !Number.isFinite(requested) || requested <= 0) {
+      setFormError('Enter valid quantities. Observed must be zero or more; requested must be greater than zero.'); return;
+    }
+    if (unit === 'Other' && (!cleanOtherUnit || cleanOtherUnit.length > 40)) {
+      setFormError('Enter a unit name of up to 40 characters.'); return;
     }
     if (!date || observedDate > todayLocal()) { setFormError('Enter a valid observation date that is not in the future.'); return; }
     if (note.trim().length > 500) { setFormError('Keep the note within 500 characters.'); return; }
@@ -361,7 +370,7 @@ export default function StockoutsScreen() {
       medicine_strength_form: cleanStrength,
       reported_quantity: observed,
       requested_quantity: requested,
-      quantity_unit: unit.toLowerCase(),
+      quantity_unit: (unit === 'Other' ? cleanOtherUnit : unit).toLowerCase(),
       observation_source: source,
       observed_at: date.toISOString(),
       worker_note: note.trim() || null,
@@ -539,7 +548,11 @@ export default function StockoutsScreen() {
               <View style={styles.flex}><FieldInput label="Quantity observed" required value={observedQty} onChangeText={setObservedQty} keyboardType="decimal-pad" placeholder="0" /></View>
               <View style={styles.flex}><FieldInput label="Quantity requested" required value={requestedQty} onChangeText={setRequestedQty} keyboardType="decimal-pad" placeholder="1" /></View>
             </View>
-            <View style={styles.fieldGroup}><Text style={[styles.fieldLabel, text(14)]}>Unit</Text><UnitChips value={unit} onChange={setUnit} /></View>
+            <View style={styles.fieldGroup}>
+              <Text style={[styles.fieldLabel, text(14)]}>Unit</Text>
+              <UnitChips value={unit} onChange={setUnit} />
+            </View>
+            {unit === 'Other' ? <FieldInput label="Specify unit" required value={otherUnit} onChangeText={setOtherUnit} placeholder="e.g. ampoules, packs" maxLength={40} /> : null}
             <View style={styles.fieldGroup}><Text style={[styles.fieldLabel, text(14)]}>How was this observed?</Text><View style={styles.choiceWrap}>
               {SOURCES.map((item) => { const selected = source === item.value; return <Pressable key={item.value} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => setSource(item.value)} style={[styles.choice, { backgroundColor: selected ? theme.colors.infoSurface : theme.colors.surface, borderColor: selected ? theme.colors.primary : theme.colors.border }]}><Text style={{ color: selected ? theme.colors.primary : theme.colors.text, fontSize: 12 * typeScale, fontWeight: '700' }}>{item.label}</Text></Pressable>; })}
             </View></View>
