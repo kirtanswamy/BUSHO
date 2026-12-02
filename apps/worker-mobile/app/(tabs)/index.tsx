@@ -7,6 +7,7 @@ import { useAuth } from '@/features/auth';
 import { Card } from '@/components/ui/Card';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { useTheme } from '@/theme/ThemeProvider';
+import { ConnectivityBanner } from '@/components/ui/ConnectivityBanner';
 
 export default function WorkerHomeScreen() {
   const { identity } = useAuth();
@@ -36,6 +37,8 @@ export default function WorkerHomeScreen() {
           {synthetic ? <StatusPill label="Synthetic Pilot" tone="warning" /> : null}
           <StatusPill label="Access verified" tone="success" />
         </View>
+
+        <ConnectivityBanner />
 
         <View style={[styles.hero, { backgroundColor: theme.colors.primary }]}>
           <View style={styles.heroTop}>
