@@ -19,7 +19,7 @@ An Expo Go-compatible React Native app for the SHC health-worker workflow. This 
 
 ## Local setup
 
-1. Use Node.js 22.13 or newer on the 22.x line (or a supported Node.js 24.3+ release) for Expo SDK 58. Use an even-numbered supported Node.js release.
+1. Use Node.js 22.13 or newer on the 22.x line, 24.3 or newer on the 24.x line, or Node.js 26 and later. Odd-numbered Node.js releases (23 and 25) are not supported by Expo SDK 58 tooling.
 2. Copy `.env.example` to `.env`; set the Supabase URL and publishable key. Never use a service-role key in an Expo public variable.
 3. From this directory run:
 
