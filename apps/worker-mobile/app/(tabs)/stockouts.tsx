@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { secureSessionStorage } from '@/lib/supabase/secure-storage';
 import { useNetworkState } from 'expo-network';
@@ -136,6 +137,7 @@ function dateAtLocalNoon(value: string) {
 export default function StockoutsScreen() {
   const { identity } = useAuth();
   const { theme, typeScale } = useTheme();
+  const router = useRouter();
   const networkState = useNetworkState();
   const isOffline = networkState.isConnected === false || networkState.isInternetReachable === false;
   const [cases, setCases] = useState<StockoutCase[]>([]);
@@ -451,16 +453,21 @@ export default function StockoutsScreen() {
             <View style={[styles.notice, { backgroundColor: theme.colors.surfaceSubtle }]}><ShieldCheck size={17} color={theme.colors.success} /><Text style={[styles.noticeText, muted(12)]}>Only dated physical observations are represented. BUSHO is not a live or official inventory system.</Text></View>
           </Card> : visibleCases.map((item) => {
             const status = STATUS[item.status] ?? { label: 'Status update', tone: 'neutral' as StatusTone };
-            return <Card key={item.id} style={styles.caseCard}>
-              <View style={styles.caseTop}><View style={styles.flex}><Text style={[styles.caseName, text(16)]}>{item.medicine_name}</Text><Text style={muted(12)}>{item.medicine_strength_form}</Text></View><StatusPill label={status.label} tone={status.tone} /></View>
-              <View style={[styles.quantityPanel, { backgroundColor: theme.colors.surfaceSubtle }]}>
-                <View style={styles.quantityBlock}><Text style={muted(10)}>OBSERVED</Text><Text style={[styles.quantity, text(16)]}>{Number(item.reported_quantity)} {item.quantity_unit}</Text></View>
-                <View style={[styles.quantityDivider, { backgroundColor: theme.colors.border }]} />
-                <View style={styles.quantityBlock}><Text style={muted(10)}>REQUESTED</Text><Text style={[styles.quantity, text(16)]}>{Number(item.requested_quantity)} {item.quantity_unit}</Text></View>
-              </View>
-              <View style={styles.dateRow}><CalendarDays size={15} color={theme.colors.textMuted} /><Text style={muted(12)}>Observed {formatDate(item.observed_at)}</Text></View>
-              {item.data_mode === 'synthetic_demo' ? <StatusPill label="Synthetic record" tone="warning" /> : null}
-            </Card>;
+            return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`View update history for ${item.medicine_name}`}
+              onPress={() => router.push({ pathname: '/(tabs)/updates', params: { caseId: item.id } } as never)}
+              style={({ pressed }) => ({ opacity: pressed ? 0.88 : 1 })}>
+              <Card style={styles.caseCard}>
+                <View style={styles.caseTop}><View style={styles.flex}><Text style={[styles.caseName, text(16)]}>{item.medicine_name}</Text><Text style={muted(12)}>{item.medicine_strength_form}</Text></View><StatusPill label={status.label} tone={status.tone} /></View>
+                <View style={[styles.quantityPanel, { backgroundColor: theme.colors.surfaceSubtle }]}>
+                  <View style={styles.quantityBlock}><Text style={muted(10)}>OBSERVED</Text><Text style={[styles.quantity, text(16)]}>{Number(item.reported_quantity)} {item.quantity_unit}</Text></View>
+                  <View style={[styles.quantityDivider, { backgroundColor: theme.colors.border }]} />
+                  <View style={styles.quantityBlock}><Text style={muted(10)}>REQUESTED</Text><Text style={[styles.quantity, text(16)]}>{Number(item.requested_quantity)} {item.quantity_unit}</Text></View>
+                </View>
+                <View style={styles.dateRow}><CalendarDays size={15} color={theme.colors.textMuted} /><Text style={muted(12)}>Observed {formatDate(item.observed_at)}</Text></View>
+                {item.data_mode === 'synthetic_demo' ? <StatusPill label="Synthetic record" tone="warning" /> : null}
+                <Text style={[styles.historyLink, { color: theme.colors.primary, fontSize: 11 * typeScale }]}>View case history  →</Text>
+              </Card>
+            </Pressable>;
           })}
         <Text style={[styles.footerNote, muted(11)]}>Quantities are dated observations, not live stock balances.</Text>
       </ScrollView>
@@ -532,6 +539,7 @@ const styles = StyleSheet.create({
   quantity: { fontWeight: '800' },
   quantityDivider: { width: 1, height: 34, marginHorizontal: 12 },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  historyLink: { fontWeight: '800', marginTop: 1 },
   footerNote: { lineHeight: 17, textAlign: 'center', marginTop: 4, paddingHorizontal: 8 },
   pendingCard: { padding: 15, gap: 10, borderColor: '#D8A23A' },
   pendingHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
