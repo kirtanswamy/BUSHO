@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Building2, Check, ChevronRight, Languages, LogOut, ShieldCheck, SlidersHorizontal, Type, UserRound } from 'lucide-react-native';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ConnectivityBanner } from '@/components/ui/ConnectivityBanner';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { useAuth } from '@/features/auth';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -35,6 +36,7 @@ export default function FacilityScreen() {
         </View>
 
         {identity.facility.isSynthetic ? <StatusPill label="Synthetic Pilot" tone="warning" /> : null}
+        <ConnectivityBanner />
 
         <Card style={styles.profileCard}>
           <View style={styles.headingRow}>
