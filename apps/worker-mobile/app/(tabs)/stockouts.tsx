@@ -269,7 +269,9 @@ export default function StockoutsScreen() {
     if (!identity || !scopeKey || !attempt.payload || attempt.duplicateConflict || saving) return;
     const requestScope = scopeKey;
     if (isOffline) {
-      setPendingMessage('You appear to be offline. Reconnect before retrying this saved submission.');
+      if (activeScopeRef.current === requestScope) {
+        setPendingMessage('You appear to be offline. Reconnect before retrying this saved submission.');
+      }
       return;
     }
     setSaving(true);
