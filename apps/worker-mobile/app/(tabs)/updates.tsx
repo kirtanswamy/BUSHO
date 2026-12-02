@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertCircle, CalendarDays, FileCheck2, RefreshCw } from 'lucide-react-native';
 import { Card } from '@/components/ui/Card';
+import { ConnectivityBanner } from '@/components/ui/ConnectivityBanner';
 import { StatusPill, StatusTone } from '@/components/ui/StatusPill';
 import { useAuth } from '@/features/auth';
 import { getSupabaseClient } from '@/lib/supabase/client';
@@ -101,6 +102,7 @@ export default function FieldUpdatesScreen() {
           </Pressable>
         </View>
         {identity?.facility.isSynthetic ? <StatusPill label="Synthetic Pilot" tone="warning" /> : null}
+        <ConnectivityBanner />
 
         {loading ? (
           <Card style={styles.stateCard}><ActivityIndicator color={theme.colors.primary} /><Text style={muted(13)}>Loading case updates…</Text></Card>
