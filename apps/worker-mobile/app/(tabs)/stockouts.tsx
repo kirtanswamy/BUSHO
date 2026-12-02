@@ -230,8 +230,10 @@ export default function StockoutsScreen() {
         setPending(blockedAttempt);
         attempt = blockedAttempt;
       } catch {
-        setPendingStorageBlocked(true);
-        setPendingMessage('A duplicate case ID was reported but its status could not be stored securely. Submission is paused. Ask your administrator to verify the case before continuing.');
+        if (activeScopeRef.current === requestScope) {
+          setPendingStorageBlocked(true);
+          setPendingMessage('A duplicate case ID was reported but its status could not be stored securely. Submission is paused. Ask your administrator to verify the case before continuing.');
+        }
         return;
       }
     }
@@ -244,19 +246,13 @@ export default function StockoutsScreen() {
       if (queryError) throw queryError;
       if (data) {
         await clearPendingAttempt(identity.worker.id);
+        if (activeScopeRef.current !== requestScope) return;
         setPending(null);
         setPendingMessage('Your submission was received. The case list has been refreshed.');
         await load(true);
       } else if (attempt.payload && duplicateConflict) {
-        const blockedAttempt: PendingAttempt = { ...attempt, duplicateConflict: true };
-        try {
-          await writePendingAttempt(identity.worker.id, blockedAttempt);
-          setPending(blockedAttempt);
-          setPendingMessage('The database reports that this case ID already exists, but it is not visible in your worker account. Do not retry again or create another case. Ask your administrator to verify the case and facility access.');
-        } catch {
-          setPendingStorageBlocked(true);
-          setPendingMessage('A duplicate case ID was reported but its status could not be stored securely. Submission is paused. Ask your administrator to verify the case before continuing.');
-        }
+        setPending({ ...attempt, duplicateConflict: true });
+        setPendingMessage('The database reports that this case ID already exists, but it is not visible in your worker account. Do not retry again or create another case. Ask your administrator to verify the case and facility access.');
       } else if (attempt.payload) {
         setPendingMessage('No case is visible yet. You can safely retry the exact saved submission using the same case ID.');
       } else {
@@ -270,7 +266,8 @@ export default function StockoutsScreen() {
   }, [identity, load, scopeKey]);
 
   const retryPending = useCallback(async (attempt: PendingAttempt) => {
-    if (!identity || !attempt.payload || attempt.duplicateConflict || saving) return;
+    if (!identity || !scopeKey || !attempt.payload || attempt.duplicateConflict || saving) return;
+    const requestScope = scopeKey;
     if (isOffline) {
       setPendingMessage('You appear to be offline. Reconnect before retrying this saved submission.');
       return;
@@ -279,6 +276,7 @@ export default function StockoutsScreen() {
     setPendingMessage('Retrying the saved submission with its original case ID…');
     try {
       const { error: insertError } = await getSupabaseClient().from('stockout_cases').insert(attempt.payload);
+      if (activeScopeRef.current !== requestScope) return;
       if (insertError) {
         if (insertError.code === '23505' || !DEFINITIVE_REJECTION_CODES.has(insertError.code ?? '')) {
           setPending(attempt);
@@ -287,6 +285,7 @@ export default function StockoutsScreen() {
           return;
         }
         await clearPendingAttempt(identity.worker.id);
+        if (activeScopeRef.current !== requestScope) return;
         setPending(null);
         const message = insertError.code === '42501'
           ? 'BUSHO did not authorise this submission. Your account or facility assignment may need administrator review.'
@@ -296,16 +295,19 @@ export default function StockoutsScreen() {
         return;
       }
       await clearPendingAttempt(identity.worker.id);
+      if (activeScopeRef.current !== requestScope) return;
       setPending(null);
       setPendingMessage('Your saved submission was accepted. The case list has been refreshed.');
       await load(true);
     } catch {
-      setPending(attempt);
-      setPendingMessage('The connection is still uncertain. Your original submission is saved on this device; verify it before trying again.');
+      if (activeScopeRef.current === requestScope) {
+        setPending(attempt);
+        setPendingMessage('The connection is still uncertain. Your original submission is saved on this device; verify it before trying again.');
+      }
     } finally {
-      setSaving(false);
+      if (activeScopeRef.current === requestScope) setSaving(false);
     }
-  }, [identity, isOffline, load, reconcilePending, saving]);
+  }, [identity, isOffline, load, reconcilePending, saving, scopeKey]);
 
   useEffect(() => {
     setCases([]);
@@ -313,6 +315,18 @@ export default function StockoutsScreen() {
     setPhcName(null);
     setError(null);
     setLoading(Boolean(identity));
+    setSaving(false);
+    setFormOpen(false);
+    setMedicine('');
+    setStrength('');
+    setObservedQty('0');
+    setRequestedQty('1');
+    setUnit('tablets');
+    setOtherUnit('');
+    setSource('physical_count');
+    setObservedDate(todayLocal());
+    setNote('');
+    setFormError(null);
     void load();
     const workerId = identity?.worker.id;
     setPendingCheckReady(false);
@@ -366,7 +380,8 @@ export default function StockoutsScreen() {
   };
 
   const submitCase = async () => {
-    if (!identity || !serviceLink || saving || pending || pendingStorageBlocked || !pendingCheckReady) return;
+    if (!identity || !scopeKey || !serviceLink || saving || pending || pendingStorageBlocked || !pendingCheckReady) return;
+    const requestScope = scopeKey;
     if (isOffline) {
       setFormError('You appear to be offline. Your form is still here; reconnect before submitting.');
       return;
@@ -414,12 +429,16 @@ export default function StockoutsScreen() {
       try {
         await writePendingAttempt(identity.worker.id, attempt);
       } catch {
-        setFormError('This device could not securely prepare the submission check. Check device storage and try again. No case was sent.');
-        setSaving(false);
+        if (activeScopeRef.current === requestScope) {
+          setFormError('This device could not securely prepare the submission check. Check device storage and try again. No case was sent.');
+          setSaving(false);
+        }
         return;
       }
+      if (activeScopeRef.current !== requestScope) return;
       setPending(attempt);
       const { error: insertError } = await getSupabaseClient().from('stockout_cases').insert(payload);
+      if (activeScopeRef.current !== requestScope) return;
       if (insertError) {
         const uncertain = insertError.code === '23505' || !DEFINITIVE_REJECTION_CODES.has(insertError.code ?? '');
         if (uncertain) {
@@ -429,6 +448,7 @@ export default function StockoutsScreen() {
           return;
         }
         await clearPendingAttempt(identity.worker.id);
+        if (activeScopeRef.current !== requestScope) return;
         setPending(null);
         setFormError(insertError.code === '42501'
           ? 'BUSHO did not authorise this submission. Your account or facility assignment may need administrator review.'
@@ -436,16 +456,19 @@ export default function StockoutsScreen() {
         return;
       }
       await clearPendingAttempt(identity.worker.id);
+      if (activeScopeRef.current !== requestScope) return;
       setPending(null);
       setFormOpen(false); resetForm();
       Alert.alert('Submitted to PHC', 'Your dated observation has been sent to the verified PHC for review.');
       await load(true);
     } catch {
-      setPending(attempt);
-      setPendingMessage('Connection interrupted — refresh case list to verify before resending');
-      setFormOpen(false);
+      if (activeScopeRef.current === requestScope) {
+        setPending(attempt);
+        setPendingMessage('Connection interrupted — refresh case list to verify before resending');
+        setFormOpen(false);
+      }
     } finally {
-      setSaving(false);
+      if (activeScopeRef.current === requestScope) setSaving(false);
     }
   };
 
