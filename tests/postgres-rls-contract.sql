@@ -9,11 +9,11 @@ returns uuid
 language sql
 security definer
 set search_path = ''
-as $
+as $busho_test$
   select r.id from public.reports r
   where r.original_text = p_original_text
   limit 1
-$;
+$busho_test$;
 
 insert into auth.users (id, raw_user_meta_data) values
   ('11111111-1111-4111-8111-111111111111', '{"full_name":"Synthetic Worker A"}'),
