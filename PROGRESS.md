@@ -1,3 +1,51 @@
+# BUSHO — Continuation checkpoint (2026-12-06)
+
+Repository: https://github.com/kirtanswamy/BUSHO
+Working branch: fix/phc-stockout-review-and-e2e-probe
+Base branch: feature/chhattisgarh-operational-workflow
+Draft PR: https://github.com/kirtanswamy/BUSHO/pull/18
+Latest code commit: f36d794b071da499bced60bc4156db1d6378f811
+GitHub Actions run #2241: https://github.com/kirtanswamy/BUSHO/actions/runs/47626810530 — PASS
+Production and hosted Supabase: unchanged.
+
+## Current verified work
+
+- Fixed the supervisor PHC stockout review controller so that a successful review PATCH is followed by refresh(true). The old refresh() call was skipped whenever the queue had already been loaded, because the controller short-circuits non-forced refreshes after first load. This could leave a persisted review decision displaying the previous status.
+- Added a focused controller regression test asserting that a successful review performs a second list request and renders the persisted acknowledged_by_phc state.
+- Added a bounded Playwright interaction probe to the first direct-fulfilment workflow. It records pointerdown/up, mouse down/up, click and submit observations at window/document/main/card/form/button capture and bubble points; event target and composed path; trusted/default-prevented/cancelBubble flags; pointer coordinates/type/id and pointer-capture state; hit-testing at event coordinates and the button centre; and sanitized stockout_cases request methods/response status codes. It does not record passwords, tokens or request bodies. Its output is emitted in finally, including when the Playwright click fails or times out.
+- Opened draft PR #18 against the operational feature branch. It is not merged.
+
+## Verification on exact code commit f36d794
+
+GitHub Actions run #2241 completed successfully:
+- Node 18 npm run check, stockout Playwright spec syntax check and portal browser spec syntax check — PASS.
+- Node 22 same checks — PASS.
+- Node 24 same checks — PASS.
+- PostgreSQL 17 migration, exposed-schema security/RLS audit and worker/supervisor/admin/stockout workflow contracts — PASS.
+- Civic desktop/tablet/mobile layout browser job — PASS.
+
+Important limitation: CI syntax-checks tests/browser/stockout-workflow.spec.mjs; it does not execute the local authenticated Playwright journeys against the developer's local Supabase stack. Do not treat CI green as proof that the PHC review button works in a real browser.
+
+## Latest local Windows E2E attempt (developer-reported, 2026-12-06)
+
+- Existing local Supabase Auth API responded. Existing migration state was up to date; no migrations needed applying.
+- Six baseline synthetic local accounts were verified; the dedicated replenishment storekeeper and four isolated SHC-to-PHC browser accounts were verified/provisioned.
+- Local fixture identities and existing database data were preserved. The run reported no hosted Supabase or production data interaction.
+- The browser run stopped before Playwright test discovery because the local tests/browser/stockout-workflow.spec.mjs had a syntax error at line 115 in a diagnostic block (Unexpected token, expected comma). Consequently, no browser workflow or pointer events ran, and the output contains no evidence explaining the original button-activation issue.
+- The corrected diagnostic implementation is now committed on fix/phc-stockout-review-and-e2e-probe and passes CI syntax checking. The local Windows checkout named BUSHO-release-polished-e2e-fix may have uncommitted work; inventory it before switching branches, merging, pulling, stashing or overwriting any files.
+- Do not reset the local Supabase database or rerun provisioning solely to fix the spec parse error. Reuse the verified existing fixture state.
+
+## Next acceptance steps
+
+1. Reconcile the local checkout state read-only (git status --short --branch, git branch --show-current, git log -5 --oneline --decorate, git rev-parse HEAD, git fetch origin, and git log --oneline --left-right HEAD...origin/fix/phc-stockout-review-and-e2e-probe). Do not switch or overwrite until local changes are understood.
+2. Bring the committed PR #18 spec/controller into the local test checkout without losing local work; confirm node --check tests/browser/stockout-workflow.spec.mjs and node --test tests/supervisor-stockouts.test.cjs.
+3. Run the existing local-only browser harness against the preserved Supabase stack. Review the [BUSHO PHC REVIEW POINTER/MOUSE PROBE] JSON record, especially trusted event sequence, target/path, coordinates/hit-stack, cancel/default-prevention, pointer capture and the stockout-case PATCH/list request-response sequence.
+4. Only after the first review interaction and rendered status are confirmed, complete all three SHC-to-PHC browser journeys: direct PHC availability/handover plus cumulative short receipt/reconciliation; zero PHC stock plus external indent reference/upstream PHC receipt/handover; and zero SHC receipt plus follow-up receipt.
+5. Update this checkpoint with actual local browser results, any root cause found, screenshots/traces where useful, and the exact verified commit.
+
+No merge to main, production deployment, hosted migration, production fixture provisioning or live DPDMIS/CGMSC transaction is authorized by this work.
+
+---
 ## Release integration checkpoint — 2026-11-15 (updated)
 
 Repository: https://github.com/kirtanswamy/BUSHO
