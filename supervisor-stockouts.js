@@ -49,7 +49,7 @@
     const note=String(data.get('note')||'').trim();
     if(['clarification_requested','phc_cannot_fulfil','closed'].includes(status)&&!note){if(feedback)feedback.textContent='A reason is required for this decision.';return;}
     busy=true;button.disabled=true;if(feedback)feedback.textContent='Saving PHC review…';
-    client.reviewPHCStockoutCase({id:form.dataset.caseId,status,note}).then(async()=>{await refresh();}).catch(e=>{if(feedback)feedback.textContent=e.message||'Review could not be saved.';}).finally(()=>{busy=false;button.disabled=false;});
+    client.reviewPHCStockoutCase({id:form.dataset.caseId,status,note}).then(async()=>{await refresh(true);}).catch(e=>{if(feedback)feedback.textContent=e.message||'Review could not be saved.';}).finally(()=>{busy=false;button.disabled=false;});
   });
   $('#phc-stockout-refresh')?.addEventListener('click',()=>{if(client)refresh(true);});
   page.querySelector('[data-portal-view="stockout-review"]')?.addEventListener('click',()=>refresh());

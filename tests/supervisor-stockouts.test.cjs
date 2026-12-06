@@ -47,3 +47,101 @@ test('supervisor portal exposes the SHC stockout queue only after authenticated 
  assert.match(js,/busho:authenticated/);assert.match(js,/busho:unauthenticated/);assert.match(js,/listPHCStockoutCases/);assert.match(js,/reviewPHCStockoutCase/);assert.match(js,/accepted_for_phc_action.*canMarkUnavailable/);assert.match(js,/medicine_strength_form/);assert.match(js,/textContent/);assert.doesNotMatch(js,/availableQuantity/);assert.match(js,/PHC storekeeper/i);
  assert.match(css,/\.stockout-supervisor-case/);
 });
+
+
+test('successful PHC review forces a reload and renders the persisted state', async () => {
+ const vm=require('node:vm');
+ const source=fs.readFileSync(path.join(__dirname,'..','supervisor-stockouts.js'),'utf8');
+ const documentListeners=new Map();
+ const pageListeners=new Map();
+ const viewListeners=new Map();
+ let persistedStatus='submitted_to_phc';
+ let listCalls=0;
+
+ const list={innerHTML:''};
+ const summary={innerHTML:''};
+ const submitButton={disabled:false};
+ const refreshButton={addEventListener(){}};
+ const viewButton={addEventListener(type,handler){if(type==='click')viewListeners.set(type,handler);}};
+ const feedback={textContent:''};
+ const form={
+  dataset:{caseId:'synthetic-case-1'},
+  closest(selector){return selector==='.phc-stockout-review-form'?this:null;},
+  querySelector(selector){
+   if(selector==='.phc-stockout-feedback')return feedback;
+   if(selector==='button[type="submit"]')return submitButton;
+   return null;
+  }
+ };
+
+ const page={
+  querySelector(selector){
+   if(selector==='#phc-stockout-list')return list;
+   if(selector==='#phc-stockout-summary')return summary;
+   if(selector==='#phc-stockout-refresh')return refreshButton;
+   if(selector==='[data-portal-view="stockout-review"]')return viewButton;
+   return null;
+  },
+  addEventListener(type,handler){pageListeners.set(type,handler);}
+ };
+
+ const fakeClient={
+  async listPHCStockoutCases(){
+   listCalls+=1;
+   return [{
+    id:'synthetic-case-1',
+    medicine_name:'Synthetic test medicine',
+    medicine_strength_form:'5 mg tablet',
+    shc_facility_id:'synthetic-shc',
+    status:persistedStatus,
+    reported_quantity:0,
+    requested_quantity:10,
+    quantity_unit:'tablets',
+    observation_source:'physical_count',
+    observed_at:'2026-12-06T10:00:00.000Z',
+    phc_available_quantity:null,
+    phc_available_observed_at:null,
+    stockout_case_events:[]
+   }];
+  },
+  async reviewPHCStockoutCase(input){
+   persistedStatus=input.status;
+   return {id:'synthetic-case-1',status:persistedStatus};
+  }
+ };
+
+ const browserDocument={
+  querySelector(selector){return selector==='[data-portal-role="supervisor"]'?page:null;},
+  addEventListener(type,handler){documentListeners.set(type,handler);}
+ };
+ class MockFormData {
+  constructor(){}
+  get(name){return name==='status'?'acknowledged_by_phc':'';}
+ }
+
+ vm.runInNewContext(source,{
+  document:browserDocument,
+  window:{BUSHO_AUTH_CLIENT:fakeClient,BUSHO_SUPABASE_CLIENT:{},BUSHO_SUPABASE_CONFIG:{}},
+  FormData:MockFormData,
+  Date,Number,String,Array,Object,Boolean,Math,Promise,Set,Map,console
+ },{filename:'supervisor-stockouts.js'});
+
+ documentListeners.get('busho:authenticated')({detail:{profile:{role:'supervisor'}}});
+ viewListeners.get('click')();
+ await new Promise(resolve=>setImmediate(resolve));
+
+ assert.equal(listCalls,1,'opening the review queue should fetch cases once');
+ assert.match(list.innerHTML,/New · awaiting acknowledgement/);
+
+ const submitHandler=pageListeners.get('submit');
+ assert.equal(typeof submitHandler,'function','the delegated review submit listener should be registered');
+ submitHandler({
+  target:{closest(selector){return selector==='.phc-stockout-review-form'?form:null;}},
+  preventDefault(){}
+ });
+ await new Promise(resolve=>setImmediate(resolve));
+
+ assert.equal(persistedStatus,'acknowledged_by_phc','the mocked review operation should persist the selected status');
+ assert.equal(listCalls,2,'saving a review must force a new list request after the initial queue load');
+ assert.match(list.innerHTML,/Acknowledged by PHC/,'the refreshed card must display the persisted acknowledgement');
+});
