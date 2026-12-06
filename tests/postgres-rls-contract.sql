@@ -124,9 +124,10 @@ begin
 end $$;
 
 insert into public.reports
-  (facility_id, worker_id, reporting_date, original_text, language_code, status, summary)
+  (id, facility_id, worker_id, reporting_date, original_text, language_code, status, summary)
 values
-  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  ('a1000000-0000-4000-8000-000000000001',
+   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
    '10000000-0000-4000-8000-000000000001',
    current_date, 'worker_report_created synthetic aggregate only', 'en', 'draft', '{"source":"voice"}');
 
@@ -1266,10 +1267,11 @@ begin
     insert into public.replenishment_requests
       (facility_id, inventory_item_id, requested_quantity, status, source_report_id,
        on_hand_quantity, unit, note, data_mode)
-    select 'f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0', '20000000-0000-4000-8000-000000000003', 10,
-           'draft', r.id, 0, 'tablets', 'Invalid unrelated SHC report', 'synthetic_demo'
-    from public.reports r
-    where r.original_text = 'worker_report_created synthetic aggregate only';
+    values
+      ('f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0',
+       '20000000-0000-4000-8000-000000000003',
+       10, 'draft', 'a1000000-0000-4000-8000-000000000001',
+       0, 'tablets', 'Invalid unrelated SHC report', 'synthetic_demo');
     raise exception 'PHC supervisor used an unrelated SHC report for its PHC recommendation';
   exception when others then
     if sqlerrm = 'PHC supervisor used an unrelated SHC report for its PHC recommendation' then raise; end if;
