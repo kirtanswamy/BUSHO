@@ -162,7 +162,7 @@
         ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {})
       });
       const result = await parseResponse(response);
-      if (method === 'GET') {
+      if (method === 'GET' && !/^profiles(?:\\?|$)/.test(resource)) {
         lastSuccessfulReadAt = now();
         if (root?.document?.dispatchEvent && typeof root.CustomEvent === 'function') {
           root.document.dispatchEvent(new root.CustomEvent('busho:api-loaded', {

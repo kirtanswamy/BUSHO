@@ -29,11 +29,22 @@
       activeController.start({deferLoad:true});
       window.setTimeout(()=>{
         if(controller!==activeController)return;
-        Promise.all([
+        Promise.allSettled([
           activeController.load(),
           profile.role==='supervisor'&&typeof client.listMyFacilityAssignments==='function'?client.listMyFacilityAssignments():Promise.resolve([]),
           profile.role==='supervisor'&&typeof client.listVerifiedFacilityLinks==='function'?client.listVerifiedFacilityLinks():Promise.resolve([])
-        ]).then(([,assignments,links])=>{
+        ]).then(results=>{
+          const controllerLoad=results[0];
+          if(controllerLoad.status==='rejected'){
+            const cause=controllerLoad.reason;
+            const overview=document.querySelector('[data-module="overview"]');
+            if(overview)overview.innerHTML='<div class="module-heading"><div><p class="section-kicker">SUPERVISOR WORKSPACE</p><h2>Workspace could not finish loading</h2><p class="portal-login-error" role="alert">'+window.BUSHO_SUPERVISOR_OPERATIONS.escapeHtml(cause?.message||'Please refresh and try again.')+'</p><button type="button" class="btn btn-primary" id="supervisor-retry-load">Retry loading</button></div></div>';
+            document.getElementById('supervisor-retry-load')?.addEventListener('click',()=>activeController.load());
+            return;
+          }
+          if(profile.role!=='supervisor')return;
+          const assignments=results[1].status==='fulfilled'?results[1].value:[];
+          const links=results[2].status==='fulfilled'?results[2].value:[];
           const phcAssignments=(Array.isArray(assignments)?assignments:[])
             .filter(row=>row.assignment_role==='supervisor'&&row.facilities?.facility_type==='phc');
           const uniquePHCs=[...new Map(phcAssignments.map(row=>[row.facility_id,row.facilities])).values()];
@@ -52,7 +63,7 @@
               facility:{name:'PHC assignment not resolved',facility_type:'unresolved'},linkedSHCs:[]
             }}));
           }
-        }).catch(cause=>{const overview=document.querySelector('[data-module="overview"]');if(overview)overview.innerHTML='<div class="module-heading"><div><p class="section-kicker">SUPERVISOR WORKSPACE</p><h2>Workspace could not finish loading</h2><p class="portal-login-error" role="alert">'+window.BUSHO_SUPERVISOR_OPERATIONS.escapeHtml(cause?.message||'Please refresh and try again.')+'</p><button type="button" class="btn btn-primary" id="supervisor-retry-load">Retry loading</button></div></div>';document.getElementById('supervisor-retry-load')?.addEventListener('click',()=>activeController.load());});},0);
+        });},0);
     } catch (cause) {
       const inbox = document.querySelector('[data-module="reports"]');
       if (inbox) inbox.innerHTML = '<p class="portal-login-error">' + window.BUSHO_SUPERVISOR_OPERATIONS.escapeHtml(cause.message) + '</p>';

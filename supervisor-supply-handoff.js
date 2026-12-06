@@ -53,7 +53,8 @@
     const facilityIds=new Set([report.facility_id]);
     if(parentLink?.phc_facility_id)facilityIds.add(parentLink.phc_facility_id);
     return inventory.filter(item=>
-      facilityIds.has(item.facility_id)&&item.is_active!==false&&item.id&&item.unit
+      facilityIds.has(item.facility_id)&&item.is_active!==false&&item.id&&item.unit&&
+      (!item.data_mode||item.data_mode===report.data_mode)
     );
   }
   function renderRecommendation(){
@@ -100,8 +101,8 @@
     const parentLink=verifiedLinkFor(report);
     const sameFacility=item?.facility_id===report.facility_id;
     const linkedParent=Boolean(parentLink&&item?.facility_id===parentLink.phc_facility_id);
-    if(!item||(!sameFacility&&!linkedParent)||item.is_active===false){
-      error='Select an active inventory item from the source facility or its current verified parent PHC.';
+    if(!item||(!sameFacility&&!linkedParent)||item.is_active===false||(item.data_mode&&item.data_mode!==report.data_mode)){
+      error='Select an active inventory item from the source facility or its current verified parent PHC using the same data mode.';
       render();return;
     }
     if(!Number.isSafeInteger(quantity)||quantity<=0||!Number.isFinite(onHand)||onHand<0||!unit||unit!==String(item.unit||'')){error='Enter a positive whole requested quantity and a non-negative on-hand quantity using the inventory item unit.';render();return;}
@@ -146,8 +147,11 @@
 
     try {
       const [requestRows, reportRows, itemRows, linkRows, assignments] = await Promise.all([
-        client.listMyReplenishments(), client.listSupervisorReports(), client.listInventory(),
-        client.listVerifiedFacilityLinks(), client.listMyFacilityAssignments()
+        client.listMyReplenishments(),
+        client.listSupervisorReports(),
+        client.listInventory(),
+        typeof client.listVerifiedFacilityLinks === 'function' ? client.listVerifiedFacilityLinks() : Promise.resolve([]),
+        typeof client.listMyFacilityAssignments === 'function' ? client.listMyFacilityAssignments() : Promise.resolve([])
       ]);
       rows = Array.isArray(requestRows) ? requestRows : [];
       reports = Array.isArray(reportRows) ? reportRows : [];

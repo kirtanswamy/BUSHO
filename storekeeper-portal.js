@@ -85,12 +85,17 @@
     if (!client || busy) return;
     busy = true; error = ''; notice = ''; render();
     try {
-      const contextTasks = [
+      const [result, assignmentsResult, linksResult] = await Promise.all([
         client.listMyReplenishments(),
-        typeof client.listMyFacilityAssignments==='function'?client.listMyFacilityAssignments():Promise.resolve([]),
-        typeof client.listVerifiedFacilityLinks==='function'?client.listVerifiedFacilityLinks():Promise.resolve([])
-      ];
-      const [result, assignments, links] = await Promise.all(contextTasks);
+        typeof client.listMyFacilityAssignments==='function'
+          ? client.listMyFacilityAssignments().then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
+          : Promise.resolve({status:'fulfilled',value:[]}),
+        typeof client.listVerifiedFacilityLinks==='function'
+          ? client.listVerifiedFacilityLinks().then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
+          : Promise.resolve({status:'fulfilled',value:[]})
+      ]);
+      const assignments=assignmentsResult.status==='fulfilled'?assignmentsResult.value:[];
+      const links=linksResult.status==='fulfilled'?linksResult.value:[];
       rows = Array.isArray(result) ? result : [];
       const phcAssignments=(Array.isArray(assignments)?assignments:[])
         .filter(row=>row.assignment_role==='storekeeper'&&row.facilities?.facility_type==='phc');
