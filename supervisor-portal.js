@@ -25,7 +25,34 @@
         role: profile.role,
         profile
       });
-      const activeController=controller; activeController.start({deferLoad:true}); window.setTimeout(()=>{if(controller!==activeController)return;activeController.load().then(()=>{const row=activeController.getState().reports.find(item=>item.facilities?.name);if(row?.facilities?.name)document.dispatchEvent(new CustomEvent('busho:supervisor-facility-context',{detail:{facilityName:row.facilities.name}}));}).catch(cause=>{const overview=document.querySelector('[data-module="overview"]');if(overview)overview.innerHTML='<div class="module-heading"><div><p class="section-kicker">SUPERVISOR WORKSPACE</p><h2>Workspace could not finish loading</h2><p class="portal-login-error" role="alert">'+window.BUSHO_SUPERVISOR_OPERATIONS.escapeHtml(cause?.message||'Please refresh and try again.')+'</p><button type="button" class="btn btn-primary" id="supervisor-retry-load">Retry loading</button></div></div>';document.getElementById('supervisor-retry-load')?.addEventListener('click',()=>activeController.load());});},0);
+      const activeController=controller;
+      activeController.start({deferLoad:true});
+      window.setTimeout(()=>{
+        if(controller!==activeController)return;
+        Promise.all([
+          activeController.load(),
+          profile.role==='supervisor'&&typeof client.listMyFacilityAssignments==='function'?client.listMyFacilityAssignments():Promise.resolve([]),
+          profile.role==='supervisor'&&typeof client.listVerifiedFacilityLinks==='function'?client.listVerifiedFacilityLinks():Promise.resolve([])
+        ]).then(([,assignments,links])=>{
+          const phcAssignments=(Array.isArray(assignments)?assignments:[])
+            .filter(row=>row.assignment_role==='supervisor'&&row.facilities?.facility_type==='phc');
+          const uniquePHCs=[...new Map(phcAssignments.map(row=>[row.facility_id,row.facilities])).values()];
+          const relevantLinks=(Array.isArray(links)?links:[]).filter(link=>
+            link.relationship_type==='shc_reports_to_phc'&&link.verification_status==='verified'&&
+            uniquePHCs.some(phc=>phc.id===link.phc_facility_id)
+          );
+          if(uniquePHCs.length===1){
+            const phc=uniquePHCs[0];
+            document.dispatchEvent(new CustomEvent('busho:supervisor-facility-context',{detail:{
+              facility:{id:phc.id,name:phc.name,district:phc.district,facility_type:'phc'},
+              linkedSHCs:[...new Map(relevantLinks.map(link=>[link.shc_facility_id,link.shc?.name]).filter(([,name])=>Boolean(name))).values()]
+            }}));
+          }else{
+            document.dispatchEvent(new CustomEvent('busho:supervisor-facility-context',{detail:{
+              facility:{name:'PHC assignment not resolved',facility_type:'unresolved'},linkedSHCs:[]
+            }}));
+          }
+        }).catch(cause=>{const overview=document.querySelector('[data-module="overview"]');if(overview)overview.innerHTML='<div class="module-heading"><div><p class="section-kicker">SUPERVISOR WORKSPACE</p><h2>Workspace could not finish loading</h2><p class="portal-login-error" role="alert">'+window.BUSHO_SUPERVISOR_OPERATIONS.escapeHtml(cause?.message||'Please refresh and try again.')+'</p><button type="button" class="btn btn-primary" id="supervisor-retry-load">Retry loading</button></div></div>';document.getElementById('supervisor-retry-load')?.addEventListener('click',()=>activeController.load());});},0);
     } catch (cause) {
       const inbox = document.querySelector('[data-module="reports"]');
       if (inbox) inbox.innerHTML = '<p class="portal-login-error">' + window.BUSHO_SUPERVISOR_OPERATIONS.escapeHtml(cause.message) + '</p>';

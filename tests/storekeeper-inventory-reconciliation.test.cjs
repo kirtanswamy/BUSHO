@@ -7,7 +7,7 @@ const path = require('node:path');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'storekeeper-inventory-reconciliation.js'), 'utf8');
 
-function harness(listInventory = async () => []) {
+function harness(listInventory = async () => [], listReferenceMedicineCatalogue = async () => []) {
   const listeners = new Map();
   const elements = new Map();
   const makeElement = id => ({
@@ -45,7 +45,7 @@ function harness(listInventory = async () => []) {
       BUSHO_SUPABASE_CLIENT: {
         createClient() {
           createClientCalls += 1;
-          return { listInventory };
+          return { listInventory, listReferenceMedicineCatalogue };
         }
       }
     }
@@ -133,4 +133,28 @@ test('inventory read failures are surfaced without displaying stale rows', async
   await app.settle();
   assert.match(app.elements.get('inventory-reconciliation-message').innerHTML, /permission denied/);
   assert.match(app.elements.get('inventory-reconciliation-list').innerHTML, /could not be loaded/);
+});
+
+
+test('hypertension EDL evidence renders separately from inventory and never creates stock records', async () => {
+  const app=harness(async()=>[],async()=>[{
+    catalogue_code:'CG-EDL',catalogue_name:'Chhattisgarh Essential Drug List',
+    source_document_title:'Essential Drug List — 2025',source_url:'https://dpdmis.in/faconline/Common/Document/EDL_2025.pdf',
+    version_label:'2025-source-text-unreviewed',status:'reference_only',
+    medicine_catalogue_entries:[
+      {source_item_number:77,source_page:49,facility_level:'phc_aam',strength_text:'Tablet 2.5 mg, 5 mg',parsing_status:'parsed_needs_review'},
+      {source_item_number:82,source_page:49,facility_level:'phc_aam',strength_text:'Tablet 40 mg',parsing_status:'parsed_needs_review'}
+    ]
+  }]);
+  app.dispatch('busho:authenticated',{profile:{id:'storekeeper-1',role:'storekeeper'}});
+  await app.settle();
+  const html=app.elements.get('reference-medicine-catalogue').innerHTML;
+  assert.match(html,/DEMO-AML-001/);
+  assert.match(html,/Amlodipine tablet/);
+  assert.match(html,/DEMO-TEL-001/);
+  assert.match(html,/Telmisartan tablet/);
+  assert.match(html,/Evidence only · Not a live stock balance/);
+  assert.match(html,/Parsed · needs review/);
+  assert.doesNotMatch(app.elements.get('inventory-reconciliation-list').innerHTML,/DEMO-AML-001|DEMO-TEL-001/);
+  assert.match(html,/not facility inventory items/);
 });

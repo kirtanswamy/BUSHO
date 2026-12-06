@@ -755,3 +755,63 @@ test('recommendation retry rejects reuse of a submission key with different deta
     submissionKey: existing.submission_key
   }), /different recommendation details/i);
 });
+
+
+test('facility context API returns only the signed-in user current assignments and verified links', async () => {
+  const storage = makeStorage();
+  storage.setItem('busho-auth-session-v1', JSON.stringify({
+    access_token: 'supervisor-token',
+    refresh_token: 'supervisor-refresh',
+    expires_at: 1_800_003_000,
+    user: { id: 'auth-supervisor-ctx' }
+  }));
+  const calls=[];
+  const client=createClient({
+    url:'https://demo.supabase.co',
+    publishableKey:'sb_publishable_demo_key',
+    storage,
+    now:()=>1_800_000_000_000,
+    fetch:async(url,options)=>{
+      calls.push({url,options});
+      if(url.includes('/rest/v1/profiles?'))return jsonResponse([{id:'auth-supervisor-ctx',role:'supervisor',status:'active'}]);
+      if(url.includes('/rest/v1/user_facility_assignments?'))return jsonResponse([
+        {facility_id:'phc-1',assignment_role:'supervisor',valid_from:'2026-01-01T00:00:00Z',valid_until:null,facilities:{id:'phc-1',name:'PHC Balod',facility_type:'phc'}},
+        {facility_id:'phc-expired',assignment_role:'supervisor',valid_from:'2025-01-01T00:00:00Z',valid_until:'2025-12-31T00:00:00Z',facilities:{id:'phc-expired',name:'Old PHC',facility_type:'phc'}}
+      ]);
+      if(url.includes('/rest/v1/facility_service_links?'))return jsonResponse([
+        {id:'link-1',shc_facility_id:'shc-1',phc_facility_id:'phc-1',relationship_type:'shc_reports_to_phc',verification_status:'verified',effective_from:'2026-01-01',effective_until:null,data_mode:'synthetic_demo',phc:{id:'phc-1',name:'PHC Balod',facility_type:'phc'},shc:{id:'shc-1',name:'AAM-SHC Balod',facility_type:'aam_shc'}}
+      ]);
+      throw new Error('Unexpected request '+url);
+    }
+  });
+  const assignments=await client.listMyFacilityAssignments();
+  const links=await client.listVerifiedFacilityLinks();
+  assert.equal(assignments.length,1);
+  assert.equal(assignments[0].facilities.name,'PHC Balod');
+  assert.equal(links.length,1);
+  assert.equal(links[0].phc.name,'PHC Balod');
+  assert.equal(links[0].shc.name,'AAM-SHC Balod');
+  assert.ok(calls.some(x=>x.url.includes('user_id=eq.auth-supervisor-ctx')));
+  assert.ok(calls.some(x=>x.url.includes('verification_status=eq.verified')));
+});
+
+test('read-only Chhattisgarh EDL catalogue query is role-gated and only selects reference-only releases', async () => {
+  const storage=makeStorage();
+  storage.setItem('busho-auth-session-v1',JSON.stringify({
+    access_token:'storekeeper-token',refresh_token:'storekeeper-refresh',expires_at:1_800_003_000,user:{id:'auth-sk-edl'}
+  }));
+  const calls=[];
+  const client=createClient({
+    url:'https://demo.supabase.co',publishableKey:'sb_publishable_demo_key',storage,
+    fetch:async(url,options)=>{
+      calls.push({url,options});
+      if(url.includes('/rest/v1/profiles?'))return jsonResponse([{id:'auth-sk-edl',role:'storekeeper',status:'active'}]);
+      if(url.includes('/rest/v1/medicine_catalogue_releases?'))return jsonResponse([{catalogue_code:'CG-EDL',status:'reference_only',medicine_catalogue_entries:[]}]);
+      throw new Error('Unexpected request '+url);
+    }
+  });
+  const rows=await client.listReferenceMedicineCatalogue();
+  assert.equal(rows[0].status,'reference_only');
+  assert.ok(calls[1].url.includes('catalogue_code=eq.CG-EDL'));
+  assert.ok(calls[1].url.includes('status=eq.reference_only'));
+});
