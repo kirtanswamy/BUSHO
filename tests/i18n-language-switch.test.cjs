@@ -21,7 +21,7 @@ function createHarness() {
       remove() { selector.options = selector.options.filter(option => option !== this); }
     })),
     querySelector(selectorText) {
-      const value = selectorText.match(/option\\[value="([^"]+)"\\]/)?.[1];
+      const value = selectorText.match(/value="([^"]+)"/)?.[1];
       return value ? this.options.find(option => option.value === value) || null : null;
     },
     addEventListener() {},
