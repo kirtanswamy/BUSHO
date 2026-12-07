@@ -115,7 +115,7 @@
       const stamp = latest?.observed_at ? ' · ' + relativeTime(latest.observed_at) : ' · No physical count';
       return '<div class="busho-signal-row" data-signal-tier="' + row.tier + '"><div class="busho-signal-copy"><strong>' + esc(item.name) + '</strong><small>' + esc(item.item_code || 'Facility item') + ' · ' + esc(qty + stamp) + '</small></div><span class="busho-signal-pill busho-signal-' + row.tier + '">' + badge[row.tier] + '</span><button type="button" class="text-action" data-prefill-signal="' + esc(item.id) + '">Pre-fill request →</button></div>';
     }).join('') : '<p class="empty-state">No ' + (signalFilter === 'all' ? '' : signalFilter + ' ') + 'stock signals are available for this assigned SHC.</p>';
-    host.querySelectorAll('[data-signal-filter]')?.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.signalFilter === signalFilter)));
+    page.querySelectorAll('[data-signal-filter]')?.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.signalFilter === signalFilter)));
   }
   function prefillSignal(id) {
     const row = signalRows().find(item => item.item.id === id);
@@ -123,7 +123,7 @@
     const item = row.item, latest = row.latest;
     const set = (selector, value) => { const input = $(selector); if (input) input.value = value ?? ''; };
     set('#stockout-medicine', item.name);
-    set('#stockout-strength-form', item.strength_form || item.medicine_strength_form || 'As recorded in facility register');
+    set('#stockout-strength-form', item.strength_form || item.medicine_strength_form || 'Refer to pack / paper register');
     set('#stockout-source-ref', item.item_code || '');
     set('#stockout-unit', item.unit || '');
     set('#stockout-observed', row.qty === null ? '' : String(row.qty));
