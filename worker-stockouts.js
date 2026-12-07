@@ -8,6 +8,8 @@
   let busy = false;
   let context = null;
   let cases = [];
+  let inventory = [];
+  let signalFilter = 'all';
   let generation = 0;
 
   const $ = selector => page.querySelector(selector);
@@ -73,6 +75,62 @@
     }
     return '';
   }
+  function relativeTime(value) {
+    const time = new Date(value).getTime();
+    if (!Number.isFinite(time)) return 'date unavailable';
+    const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
+    if (minutes < 60) return minutes + 'm ago';
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return hours + 'h ago';
+    const days = Math.floor(hours / 24);
+    return days + 'd ago';
+  }
+  function signalRows() {
+    const latestByItem = inventory.map(item => {
+      const snapshots = Array.isArray(item.inventory_snapshots) ? item.inventory_snapshots.filter(s => s.observed_at && Number.isFinite(Number(s.quantity))).sort((a,b) => new Date(b.observed_at)-new Date(a.observed_at)) : [];
+      const latest = snapshots[0] || null;
+      const open = cases.some(row => row.shc_facility_id === context?.worker?.facility_id && row.medicine_name?.toLowerCase() === item.name?.toLowerCase() && !['closed','cancelled','received_at_shc'].includes(row.status));
+      const age = latest ? (Date.now() - new Date(latest.observed_at).getTime()) / 86400000 : Infinity;
+      const qty = latest ? Number(latest.quantity) : null;
+      const tier = open || (qty !== null && qty <= 0) ? 'critical' : age > 7 ? 'moderate' : 'safe';
+      return { item, latest, qty, tier, open };
+    });
+    const activeCases = cases.filter(row => row.shc_facility_id === context?.worker?.facility_id && !['closed','cancelled','received_at_shc'].includes(row.status));
+    activeCases.forEach(row => {
+      if (latestByItem.some(x => x.item.name?.toLowerCase() === row.medicine_name?.toLowerCase())) return;
+      latestByItem.push({ item: { id: 'case-' + row.id, name: row.medicine_name, item_code: row.medicine_source_reference || '', unit: row.quantity_unit }, latest: { quantity: row.reported_quantity, observed_at: row.observed_at, source: 'stockout_case' }, qty: Number(row.reported_quantity), tier: 'critical', open: true, caseId: row.id });
+    });
+    const rank = { critical: 0, moderate: 1, safe: 2 };
+    return latestByItem.sort((a,b) => rank[a.tier]-rank[b.tier] || new Date(a.latest?.observed_at || 0)-new Date(b.latest?.observed_at || 0));
+  }
+  function renderSignals() {
+    const host = $('#worker-stock-signals');
+    if (!host) return;
+    const all = signalRows();
+    const rows = all.filter(row => signalFilter === 'all' || row.tier === signalFilter);
+    const badge = { critical: 'Critical', moderate: 'Moderate / Watch', safe: 'Safe / Recently Confirmed' };
+    host.innerHTML = rows.length ? rows.map(row => {
+      const item = row.item, latest = row.latest;
+      const qty = row.qty === null ? 'No dated observation' : 'Observed: ' + row.qty + ' ' + (item.unit || '');
+      const stamp = latest?.observed_at ? ' · ' + relativeTime(latest.observed_at) : ' · No physical count';
+      return '<div class="busho-signal-row" data-signal-tier="' + row.tier + '"><div class="busho-signal-copy"><strong>' + esc(item.name) + '</strong><small>' + esc(item.item_code || 'Facility item') + ' · ' + esc(qty + stamp) + '</small></div><span class="busho-signal-pill busho-signal-' + row.tier + '">' + badge[row.tier] + '</span><button type="button" class="text-action" data-prefill-signal="' + esc(item.id) + '">Pre-fill request →</button></div>';
+    }).join('') : '<p class="empty-state">No ' + (signalFilter === 'all' ? '' : signalFilter + ' ') + 'stock signals are available for this assigned SHC.</p>';
+    host.querySelectorAll('[data-signal-filter]')?.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.signalFilter === signalFilter)));
+  }
+  function prefillSignal(id) {
+    const row = signalRows().find(item => item.item.id === id);
+    if (!row) return;
+    const item = row.item, latest = row.latest;
+    const set = (selector, value) => { const input = $(selector); if (input) input.value = value ?? ''; };
+    set('#stockout-medicine', item.name);
+    set('#stockout-strength-form', item.strength_form || item.medicine_strength_form || 'As recorded in facility register');
+    set('#stockout-source-ref', item.item_code || '');
+    set('#stockout-unit', item.unit || '');
+    set('#stockout-observed', row.qty === null ? '' : String(row.qty));
+    const form = $('#stockout-create-form');
+    form?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('#stockout-medicine')?.focus({ preventScroll: true });
+  }
   function renderCases() {
     const node = $('#stockout-case-list');
     if (!node) return;
@@ -87,7 +145,7 @@
         esc(date(event.created_at)) + '</small>' + (event.note ? '<p>' + esc(event.note) + '</p>' : '') +
         (event.external_reference ? '<small>Reference: ' + esc(event.external_reference) + '</small>' : '') + '</li>'
       ).join('') + '</ol>' : '<p class="muted-copy">No event history is available.</p>';
-      return '<article class="stockout-case-card"><div class="stockout-case-head"><div><small>REQUEST · ' +
+      return '<article class="stockout-case-card" id="worker-stockout-case-' + esc(row.id) + '"><div class="stockout-case-head"><div><small>REQUEST · ' +
         esc(String(row.id).slice(0,8).toUpperCase()) + '</small><h4>' + esc(row.medicine_name) +
         '</h4><p>'+esc(row.medicine_strength_form||'Strength/form not recorded')+'</p></div><span class="stockout-status" data-status="' + esc(row.status) + '">' + esc(labels[row.status] || row.status) +
         '</span></div><div class="stockout-case-facts"><span>Observed: <b>' + esc(row.reported_quantity) + ' ' + esc(row.quantity_unit) +
@@ -105,14 +163,16 @@
     const list = $('#stockout-case-list');
     if (list) list.innerHTML = '<div class="empty-state">Loading stockout requests…</div>';
     try {
-      const [nextContext,nextCases] = await Promise.all([client.getMyStockoutContext(),client.listMyStockoutCases()]);
+      const [nextContext,nextCases,nextInventory] = await Promise.all([client.getMyStockoutContext(),client.listMyStockoutCases(),typeof client.listMyFacilityInventory === 'function' ? client.listMyFacilityInventory() : Promise.resolve([])]);
       if (token !== generation || !active) return;
       context = nextContext;
-      cases = Array.isArray(nextCases) ? nextCases : [];
+      cases = Array.isArray(nextCases) ? nextCases.filter(row => row.shc_facility_id === nextContext.worker?.facility_id) : [];
+      inventory = Array.isArray(nextInventory) ? nextInventory : [];
       root.document.dispatchEvent(new CustomEvent('busho:worker-stockout-count',{detail:{activeCount:cases.filter(row=>!['closed','cancelled','received_at_shc'].includes(row.status)).length}}));
       root.document.dispatchEvent(new CustomEvent('busho:worker-facility-context',{detail:{facility:nextContext.worker?.facilities||{},parent:nextContext.phc||{},worker:nextContext.worker||{},link:nextContext.link||null}}));
       renderContext();
       renderCases();
+      renderSignals();
     } catch (error) {
       if (token !== generation || !active) return;
       if (list) list.innerHTML = '<div class="empty-state stockout-warning">' + esc(error.message || 'Could not load stockout requests.') + '</div>';
@@ -184,6 +244,12 @@
     });
   });
   $('#stockout-refresh')?.addEventListener('click', () => refresh());
+  page.addEventListener('click', event => {
+    const filter = event.target.closest('[data-signal-filter]');
+    if (filter) { signalFilter = filter.dataset.signalFilter; renderSignals(); return; }
+    const prefill = event.target.closest('[data-prefill-signal]');
+    if (prefill) prefillSignal(prefill.dataset.prefillSignal);
+  });
   document.addEventListener('busho:authenticated', async event => {
     if (event.detail?.profile?.role !== 'worker') return;
     active = true;
@@ -195,7 +261,7 @@
     catch (error) { const node=$('#stockout-context'); if(node) node.innerHTML='<p class="stockout-warning">'+esc(error.message)+'</p>'; }
   });
   document.addEventListener('busho:unauthenticated', () => {
-    active = false; generation++; client = null; context = null; cases = []; profile = null;
+    active = false; generation++; client = null; context = null; cases = []; inventory = []; profile = null; renderSignals();
     root.document.dispatchEvent(new CustomEvent('busho:worker-stockout-count',{detail:{activeCount:0}}));
     const list=$('#stockout-case-list'); if(list) list.innerHTML='<div class="empty-state">Sign in to view stockout requests.</div>';
   });
