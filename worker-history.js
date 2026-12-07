@@ -76,6 +76,7 @@
     let filter = 'all';
     let busy = false;
     let error = '';
+    let refreshed = false;
 
     function visibleReports() {
       return reports.filter(report => {
@@ -102,6 +103,14 @@
       if (overview) overview.innerHTML = renderOverview(summary);
       if (history) history.innerHTML = renderHistory(selected);
       if (pending) pending.innerHTML = renderPending();
+      const pendingNav = doc.querySelector('[data-portal-view="pending"]');
+      if (pendingNav) {
+        let badge = pendingNav.querySelector('.worker-pending-count');
+        if (!badge) { badge = doc.createElement('b'); badge.className = 'worker-pending-count'; pendingNav.appendChild(badge); }
+        badge.textContent = String(count);
+        badge.hidden = count === 0;
+        badge.setAttribute('aria-label', count + ' pending items');
+      }
       const count = pendingActionCount();
       if (typeof CustomEvent === 'function') doc.dispatchEvent(new CustomEvent('busho:worker-pending-count', { detail: { count } }));
 
@@ -204,6 +213,11 @@
         stockoutCases = Array.isArray(results[2]) ? results[2].filter(row => !worker?.facility_id || row.shc_facility_id === worker.facility_id) : [];
         reports.sort((a,b) => new Date(b.submitted_at || b.created_at)-new Date(a.submitted_at || a.created_at));
         if (selectedId && !reports.some(report => report.id === selectedId)) selectedId = null;
+        if (refreshed) {
+          const toast = doc.getElementById('toast-text');
+          if (toast) { toast.textContent = 'Pending items refreshed'; const host = doc.getElementById('toast'); if (host) host.classList.add('show'); }
+          else if (typeof window !== 'undefined' && typeof window.bushoToast === 'function') window.bushoToast('Pending items refreshed');
+        }
       } catch (cause) {
         reports = [];
         stockoutCases = [];
@@ -212,6 +226,7 @@
         error = cause.message || 'Unable to load your report history.';
       } finally {
         busy = false;
+        refreshed = false;
         render();
       }
     }
@@ -252,6 +267,7 @@
         filter = target.getAttribute('data-worker-filter');
         render();
       } else if (target.hasAttribute('data-refresh-worker-reports')) {
+        refreshed = true;
         load();
       }
     }
