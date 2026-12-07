@@ -1,3 +1,67 @@
+# BUSHO — Continuation checkpoint (2026-12-07, language and SHC-to-PHC pass)
+
+Repository: https://github.com/kirtanswamy/BUSHO
+Working branch: `fix/phc-stockout-review-and-e2e-probe`
+Draft PR: https://github.com/kirtanswamy/BUSHO/pull/18
+Verified branch HEAD: `689ec8815b67364afac26cb4f08836da2747f091`
+Base: `feature/chhattisgarh-operational-workflow` at `e02374bdfc8097b9864db0e05d18f442cb3c2e9c`
+Main remains at `89e57ec1e9e9b24f8ff1cce6d01fd11069d5f475`; this branch has not been merged to main.
+Production and hosted Supabase: unchanged.
+
+> This continuation checkpoint supersedes the December 6 language and latest-CI notes below where they conflict. Historical engineering evidence remains preserved.
+
+## 2026-12-07 priority work completed
+
+### English / Hindi language switching
+
+- Confirmed the current branch contains `i18n.js` on all five primary routes: landing `/`, role selection `/signin`, worker, supervisor and storekeeper.
+- Reduced the operational selector to English and Hindi only (`enabledLanguages = ['en','hi']`). Existing Worker and Supervisor selectors are pruned to those two options; the language layer creates a selector for the landing page, sign-in page and Storekeeper page.
+- The root cause of apparently inert translation was found in `normaliseCopy()`: the inserted whitespace regular expression matched the letters `t`, `r` and `n` as separators, corrupting dictionary source phrases before lookup. It is now `replace(/\\s+/g, ' ')`.
+- Fixed path/title handling, safe word-boundary phrase replacement, selector synchronization, storage synchronization across tabs, and the attribute-copy guard so switching back to English does not leave key-managed attributes in Hindi.
+- Added `tests/i18n-language-switch.test.cjs`. It exercises a VM-backed DOM harness through English → Hindi → English, checks the two-option selector and persistence, and covers dynamic inserted text without corrupting unrelated following words.
+- Direct regression result: sample visible strings changed to Hindi (`Health Worker Portal` → `स्वास्थ्य कर्मी पोर्टल`, `My stockout requests` → `मेरे दवा कमी अनुरोध`, `Submitted to PHC` → `PHC को भेजा गया`, `Sign out` → `साइन आउट`) and returned exactly to English when switched back.
+- Important remaining localization gaps: `terms.html`, `privacy.html` and `accessibility.html` do not yet load `i18n.js`; `contact.html` is absent on this branch. The phrase/dictionary mechanism is not proof that every possible dynamic sentence or every legal-page paragraph has a reviewed Hindi translation. Do not claim whole-site bilingual completion until those routes and rendered dynamic states receive full copy coverage and native-speaker review.
+
+### SHC → PHC → storekeeper → SHC stockout workflow
+
+- Reviewed the current worker, supervisor, storekeeper modules, Supabase client methods, migrations and PostgreSQL/RLS contract before making changes.
+- Existing worker functions are wired: verified parent-PHC context lookup, stockout creation with SHC/PHC/data-mode linkage, worker case refresh, clarification resubmission, collection confirmation and cumulative physical receipt/discrepancy/no-receipt recording.
+- Existing supervisor functions are wired: PHC-scoped queue read, acknowledge/review/clarification/accept/non-fulfil decisions, required notes for restricted decisions and forced refresh after a successful review PATCH.
+- Existing storekeeper functions are wired for both branches: date-stamped PHC physical availability observation; confirmed external indent reference; physical upstream receipt at PHC; and PHC-to-SHC handover with quantity, source reference and date.
+- Existing migrations and the parent-PHC recommendation / reference-catalogue work are included in the branch and CI migration sequence. No RLS weakening, live inventory claim, automated DPDMIS submission, Jan Aushadhi inventory, patient PII or production write was introduced by this session.
+- **Acceptance boundary:** these are source/code and disposable PostgreSQL CI checks. The authenticated local browser journeys against the preserved BUSHO-Demo/local Supabase fixtures have not been run in this session. Therefore the workflow is code-connected and database-contract verified, but not yet certified end-to-end in a real browser with the three role accounts.
+
+## Verification on exact branch HEAD `689ec8815b67364afac26cb4f08836da2747f091`
+
+GitHub Actions run [47746660764](https://github.com/kirtanswamy/BUSHO/actions/runs/47746660764) completed **success**:
+- Node 18 `npm run check`, stockout Playwright syntax check, portal browser spec syntax check and language-switch regression tests — PASS.
+- Node 22 same checks — PASS.
+- Node 24 same checks — PASS.
+- PostgreSQL 17 full migration sequence, exposed-schema security/RLS audit, worker/supervisor/admin workflow contract and SHC-to-PHC stockout workflow contract — PASS.
+- Civic-layout Chromium checks at desktop/tablet/mobile widths — PASS.
+- Vercel commit status for this HEAD — success. This status is not proof that the public production URL has been promoted to this branch.
+
+Earlier failed CI attempts are superseded by the successful run above. They were caused by defects in the newly added localization code and its test harness, which were then corrected and revalidated.
+
+## Release/integration decision
+
+- PR #18 remains **open and draft**, not merged.
+- PR #18 targets `feature/chhattisgarh-operational-workflow`, not `main`. The base operational branch is itself not merged to main and has its own broader integration/release review.
+- Do not push or merge this branch directly to `main`: that would bypass the operational branch integration, source review and release gate. Do not force-update main or re-target this substantial branch without reviewing the complete diff against main.
+- Public `https://busho.de5.net` was observed still serving the older six-language build while the new branch work was in progress. The branch Vercel status is green, but the exact preview URL for the final HEAD and actual public route behaviour still require confirmation before screening use.
+
+## Next actions (strict order)
+
+1. Use the PR's Vercel preview for exact HEAD `689ec88` and verify language selection on `/`, `/signin`, `/worker`, `/supervisor`, and `/storekeeper`. Check all visible headings, labels, buttons, validation/status text and newly rendered case cards; record any untranslated copy and correct it with explicit, reviewed dictionary entries.
+2. Keep the legal-page language gap explicit: wire an accessible selector only together with a complete and reviewed legal translation, not a selector that leaves most legal content in English. Implement `/contact` only as a separate scoped task.
+3. On the preserved local synthetic Supabase stack, execute the three authenticated journeys from the existing browser test: (a) PHC stock available → recorded handover → SHC collection and cumulative short/full physical receipt; (b) PHC stock zero → supervisor non-fulfil decision → confirmed official external indent reference → physical upstream PHC receipt → handover; (c) SHC zero physical receipt/discrepancy and supervisor resolution. Do not reset or reprovision existing fixtures just to rerun the test.
+4. Review the pointer/mouse/click/submit diagnostic JSON around the supervisor acknowledgement and confirm the case PATCH followed by the refreshed list response.
+5. Only after local browser acceptance and source review, promote PR #18 out of draft for human review against the operational branch. The separate operational integration PR and the production approval gates remain distinct.
+
+No merge to `main`, production deployment, hosted Supabase migration, operational account provisioning or live DPDMIS/CGMSC transaction was performed.
+
+---
+
 # BUSHO — Continuation checkpoint (2026-12-06)
 
 Repository: https://github.com/kirtanswamy/BUSHO
