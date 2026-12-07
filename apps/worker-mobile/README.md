@@ -152,3 +152,11 @@ Before a public release, complete the synthetic acceptance test, verify sign-in 
 - The last user-reported local verification before M1.6 changes passed `npm run typecheck` and `npx expo-doctor` (20/20). M1.6 changes still require a fresh local typecheck, Expo Doctor run, and device test.
 - Supabase Demo and production project availability must be checked before live integration tests. An inactive or restoring project cannot be used to verify a live workflow.
 - Expo Go is the current development/testing target. Before distribution, move to an Expo development/production build, configure EAS credentials and app identifiers, verify Android/iOS release builds, and run a controlled synthetic acceptance test. Do not promote the mobile write permission to production as part of this UI milestone.
+
+
+### CI dependency verification — 2026-12-07
+
+- Aligned the Expo SDK 58 package set with the SDK's bundled compatibility map. The committed versions are `expo@~58.1.1`, `expo-network@~58.0.6`, and `expo-router@~58.0.34`; the package-local lockfile resolves the matching versions.
+- The validated dependency refresh run [47741119292](https://github.com/kirtanswamy/BUSHO/actions/runs/47741119292) completed successfully on GitHub Actions. It performed a clean `npm ci`, `npx expo install --fix`, `npx expo install --check`, `npm run typecheck`, `npx expo-doctor@1.21.9`, and `npx expo export --platform android`. Every step passed.
+- The generated `package.json` and `package-lock.json` were committed together as `04ea613a7eed35eb9eb1745301fd6e4ae8be92d6`. The temporary dependency-refresh workflow was subsequently removed; the regular Worker Mobile CI remains the ongoing validation path.
+- These results are cloud CI evidence. They do not establish a physical-device test, Expo Go client compatibility on the target handset, demo-account sign-in, offline/interrupted-write acceptance, or a native EAS APK/AAB/iOS release build. Those remain separate verification steps.
