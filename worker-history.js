@@ -69,6 +69,7 @@
     if (!client || !doc) throw new Error('Worker history requires an authenticated client and document.');
 
     let reports = [];
+    let stockoutCases = [];
     let worker = null;
     let selectedId = null;
     let query = '';
@@ -101,6 +102,8 @@
       if (overview) overview.innerHTML = renderOverview(summary);
       if (history) history.innerHTML = renderHistory(selected);
       if (pending) pending.innerHTML = renderPending();
+      const count = pendingActionCount();
+      doc.dispatchEvent(new CustomEvent('busho:worker-pending-count', { detail: { count } }));
 
       const facility = worker?.facilities || null;
       const name = facility?.name || 'Facility assignment pending';
@@ -178,10 +181,16 @@
         </article>`;
     }
 
+    function pendingItems() {
+      const reportItems = reports.filter(report => ['draft','correction_requested'].includes(report.status)).map(report => ({ kind: 'report', id: report.id, facility: report.facilities?.name || 'Assigned facility', label: report.status === 'draft' ? 'Saved draft' : 'Correction requested', detail: report.review_note || report.original_text || '', date: report.updated_at || report.created_at, cta: report.status === 'draft' ? 'Continue draft →' : 'Review & resubmit →' }));
+      const caseItems = stockoutCases.filter(row => (!worker?.facility_id || row.shc_facility_id === worker.facility_id) && ['phc_handover_recorded','collected_by_shc','clarification_requested'].includes(row.status)).map(row => ({ kind: 'stockout', id: row.id, facility: worker?.facilities?.name || 'Assigned SHC', label: row.status === 'clarification_requested' ? 'PHC clarification requested' : 'PHC handover · SHC action pending', detail: [row.medicine_name, row.medicine_strength_form, row.status === 'clarification_requested' ? row.phc_review_note : row.phc_handover_reference].filter(Boolean).join(' · '), date: row.updated_at || row.created_at || row.observed_at, cta: row.status === 'clarification_requested' ? 'Respond / Recount →' : 'Confirm physical receipt →' }));
+      return [...caseItems, ...reportItems].sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
+    }
+    function pendingActionCount() { return pendingItems().length; }
     function renderPending() {
-      const actionable = reports.filter(report => ['draft','correction_requested'].includes(report.status));
-      return `<div class="module-heading"><div><p class="section-kicker">ACTION REQUIRED</p><h2>Pending reports</h2><p>Drafts and supervisor-returned reports that can be continued.</p></div><button class="btn btn-quiet" data-refresh-worker-reports>Refresh</button></div>
-        <article class="module-card">${actionable.length ? actionable.map(report => `<div class="simple-row"><span><strong>${escapeHtml(report.facilities?.name || 'Assigned facility')}</strong><small>${escapeHtml(statusLabel(report.status))} · ${escapeHtml(formatDate(report.updated_at || report.created_at))}</small>${report.review_note ? `<small>Supervisor: ${escapeHtml(report.review_note)}</small>` : ''}</span><button type="button" class="text-action" data-resume-worker-report="${escapeHtml(report.id)}">Continue →</button></div>`).join('') : '<p class="empty-state">No drafts or correction requests need your attention.</p>'}</article>`;
+      const rows = pendingItems();
+      const html = rows.map(item => '<div class="simple-row"><span><strong>' + escapeHtml(item.facility) + ' · ' + escapeHtml(item.label) + '</strong><small>' + escapeHtml(item.detail) + ' · ' + escapeHtml(formatDate(item.date)) + '</small></span><button type="button" class="text-action" data-pending-kind="' + item.kind + '" data-pending-id="' + escapeHtml(item.id) + '">' + escapeHtml(item.cta) + '</button></div>').join('');
+      return '<div class="module-heading"><div><p class="section-kicker">ACTION REQUIRED</p><h2>Pending Confirmation <span class="pending-count-inline">' + rows.length + '</span></h2><p>Stockout handovers, clarification requests, returned reports and saved drafts awaiting your action.</p></div><button class="btn btn-quiet" data-refresh-worker-reports ' + (busy ? 'disabled aria-busy="true"' : '') + '>' + (busy ? 'Refreshing…' : 'Refresh') + '</button></div>' + (error ? '<p class="portal-login-error" role="alert">' + escapeHtml(error) + '</p>' : '') + '<article class="module-card">' + (html || '<p class="empty-state">No items are waiting for your action.</p>') + '</article>';
     }
 
     async function load() {
@@ -189,13 +198,15 @@
       busy = true; error = ''; render();
       try {
         await client.requireActiveProfile(['worker']);
-        const results = await Promise.all([client.getMyWorker(), client.listMyReports()]);
+        const results = await Promise.all([client.getMyWorker(), client.listMyReports(), typeof client.listMyStockoutCases === 'function' ? client.listMyStockoutCases() : Promise.resolve([])]);
         worker = results[0];
         reports = Array.isArray(results[1]) ? results[1] : [];
+        stockoutCases = Array.isArray(results[2]) ? results[2].filter(row => !worker?.facility_id || row.shc_facility_id === worker.facility_id) : [];
         reports.sort((a,b) => new Date(b.submitted_at || b.created_at)-new Date(a.submitted_at || a.created_at));
         if (selectedId && !reports.some(report => report.id === selectedId)) selectedId = null;
       } catch (cause) {
         reports = [];
+        stockoutCases = [];
         worker = null;
         selectedId = null;
         error = cause.message || 'Unable to load your report history.';
@@ -221,12 +232,20 @@
     }
 
     function handleClick(event) {
-      const target = event.target.closest('[data-open-worker-report],[data-resume-worker-report],[data-worker-filter],[data-refresh-worker-reports]');
+      const target = event.target.closest('[data-open-worker-report],[data-resume-worker-report],[data-worker-filter],[data-refresh-worker-reports],[data-pending-kind]');
       if (!target) return;
       if (target.hasAttribute('data-open-worker-report')) {
         selectedId = target.getAttribute('data-open-worker-report');
         doc.querySelector('[data-portal-view="my-reports"]')?.click();
         render();
+      } else if (target.hasAttribute('data-pending-kind')) {
+        const id = target.getAttribute('data-pending-id');
+        if (target.getAttribute('data-pending-kind') === 'report') resumeReport(id);
+        else {
+          doc.querySelector('[data-portal-view="stockouts"]')?.click();
+          const card = doc.getElementById('worker-stockout-case-' + id);
+          if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.setAttribute('tabindex', '-1'); card.focus({ preventScroll: true }); }
+        }
       } else if (target.hasAttribute('data-resume-worker-report')) {
         resumeReport(target.getAttribute('data-resume-worker-report'));
       } else if (target.hasAttribute('data-worker-filter')) {
@@ -258,7 +277,7 @@
       doc.removeEventListener('input', handleInput);
     }
 
-    return Object.freeze({ start, stop, load, resumeReport, getState: () => ({ reports: reports.slice(), worker, selectedId, filter, query, busy, error }) });
+    return Object.freeze({ start, stop, load, resumeReport, getState: () => ({ reports: reports.slice(), stockoutCases: stockoutCases.slice(), worker, selectedId, filter, query, busy, error, pendingCount: pendingActionCount() }) });
   }
 
   return Object.freeze({ createController, escapeHtml, statusLabel, summarize, itemView, formatDate });
