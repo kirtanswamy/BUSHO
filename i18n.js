@@ -1656,7 +1656,7 @@
     let output = input;
     for (const [source, target] of map) {
       if (source.length < 12 || !/[A-Za-z]/.test(source)) continue;
-      const escaped = source.replace(/[.*+?^$?{}()|[\\]\\\\]/g, '\\\\  // Expose locale dictionaries directly for scripts/check-untranslated.mjs');
+      output = output.split(source).join(target);
       output = output.replace(new RegExp('\\\\b' + escaped + '\\\\b', 'g'), target);
     }
     return output;
@@ -1793,9 +1793,11 @@
     setLanguage(control.value);
   });
 
-  window.addEventListener('storage', event => {
-    if (event.key === 'busho-lang' && event.newValue && enabledLanguages.includes(event.newValue)) {
-      setLanguage(event.newValue);
-    }
-  });
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', event => {
+      if (event.key === 'busho-lang' && event.newValue && enabledLanguages.includes(event.newValue)) {
+        setLanguage(event.newValue);
+      }
+    });
+  }
 })();
