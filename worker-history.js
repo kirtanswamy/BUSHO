@@ -104,6 +104,7 @@
       if (history) history.innerHTML = renderHistory(selected);
       const count = pendingActionCount();
       if (pending) pending.innerHTML = renderPending();
+      renderFacilityProfile();
       const pendingNav = doc.querySelector('[data-portal-view="pending"]');
       if (pendingNav) {
         let badge = pendingNav.querySelector('.worker-pending-count');
@@ -196,6 +197,15 @@
       return [...caseItems, ...reportItems].sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
     }
     function pendingActionCount() { return pendingItems().length; }
+    function renderFacilityProfile() {
+      const facility = worker?.facilities || {};
+      const facilityNode = doc.querySelector('[data-module="facility"]');
+      const parentName = worker?.parent_phc?.name || worker?.parent_facility?.name || 'Not resolved from a verified link';
+      if (facilityNode) facilityNode.innerHTML = '<div class="module-heading"><div><p class="section-kicker">VERIFIED ASSIGNMENT</p><h2>My Facility</h2></div><button type="button" class="btn btn-secondary" data-print-facility-summary>Print Facility Summary (A4)</button></div><article class="module-card"><h3>SHC → Linked Parent PHC</h3><dl><dt>Assigned SHC</dt><dd>' + escapeHtml(facility.name || 'Not assigned') + '</dd><dt>District</dt><dd>' + escapeHtml(facility.district || 'Not recorded') + '</dd><dt>Block LGD</dt><dd>' + escapeHtml(facility.block_lgd_code || 'Not recorded') + '</dd><dt>Verified Parent PHC</dt><dd>' + escapeHtml(parentName) + '</dd></dl></article><section class="module-card"><h3>Facility Stockout Activity Summary</h3><div class="busho-facility-metrics"><button type="button" data-stockout-summary="open"><strong>' + stockoutCases.filter(x => !['closed','cancelled','received_at_shc'].includes(x.status)).length + '</strong> Open requests</button><button type="button" data-stockout-summary="awaiting"><strong>' + stockoutCases.filter(x => ['phc_handover_recorded','collected_by_shc','partially_received_at_shc','discrepancy_recorded','no_receipt_recorded'].includes(x.status)).length + '</strong> Awaiting SHC receipt</button><button type="button" data-stockout-summary="completed"><strong>' + stockoutCases.filter(x => ['received_at_shc','closed'].includes(x.status)).length + '</strong> Completed receipts</button></div></section><article class="module-card"><h3>Official Systems Reference</h3><p>Paper registers and Chhattisgarh DPDMIS-AAM remain authoritative. BUSHO stores dated observations and coordination evidence, not a live stock balance.</p></article>';
+      const profileNode = doc.querySelector('[data-module="profile"]');
+      if (profileNode) profileNode.innerHTML = '<div class="module-heading"><p class="section-kicker">ACCOUNT & RESPONSIBILITIES</p><h2>My Profile</h2></div><article class="module-card"><h3>Role & Authority Boundary Matrix</h3><div class="busho-authority-grid"><div><h4>Permitted in BUSHO</h4><ul><li>Submit non-identifying field reports and physical observations</li><li>Respond to PHC clarification requests</li><li>Record SHC receipt and discrepancies</li></ul></div><div><h4>Outside your scope</h4><ul><li>Approve reports or PHC fulfilment</li><li>Submit official DPDMIS indents</li><li>Certify live stock balances or allocate PHC stock</li><li>Access unrelated facilities or patient-identifiable data</li></ul></div></div><p><strong>Application role:</strong> SHC Health Worker</p><p><strong>Cadre:</strong> ' + escapeHtml(profile.cadre || worker?.cadre || 'Not recorded') + ' (CHO / ANM / MPW)</p><p><strong>Verified facility:</strong> ' + escapeHtml(facility.name || 'Not assigned') + '</p><p>Additional or dual facility assignments appear only after administrator verification.</p></article><article class="module-card"><h3>Display & Language Preferences</h3><label>Language <select id="busho-profile-language"><option value="en">English</option><option value="hi">हिन्दी</option></select></label><div><button type="button" data-font-size="small">A-</button><button type="button" data-font-size="normal">A</button><button type="button" data-font-size="large">A+</button></div><label><input type="checkbox" id="busho-profile-contrast"> High Contrast</label><button type="button" class="btn btn-secondary" data-profile-signout>Sign out</button></article>';
+    }
+
     function renderPending() {
       const rows = pendingItems();
       const html = rows.map(item => '<div class="simple-row"><span><strong>' + escapeHtml(item.facility) + ' · ' + escapeHtml(item.label) + '</strong><small>' + escapeHtml(item.detail) + ' · ' + escapeHtml(formatDate(item.date)) + '</small></span><button type="button" class="text-action" data-pending-kind="' + item.kind + '" data-pending-id="' + escapeHtml(item.id) + '">' + escapeHtml(item.cta) + '</button></div>').join('');
@@ -243,9 +253,19 @@
     }
 
     function handleClick(event) {
-      const target = event.target.closest('[data-open-worker-report],[data-resume-worker-report],[data-worker-filter],[data-refresh-worker-reports],[data-pending-kind]');
+      const target = event.target.closest('[data-open-worker-report],[data-resume-worker-report],[data-worker-filter],[data-refresh-worker-reports],[data-pending-kind],[data-stockout-summary],[data-print-facility-summary],[data-font-size],[data-profile-signout]');
       if (!target) return;
-      if (target.hasAttribute('data-open-worker-report')) {
+      if (target.hasAttribute('data-stockout-summary')) {
+        doc.querySelector('[data-portal-view="stockouts"]')?.click();
+        if (typeof CustomEvent === 'function') doc.dispatchEvent(new CustomEvent('busho:worker-stockout-filter', { detail: { status: target.dataset.stockoutSummary } }));
+      } else if (target.hasAttribute('data-print-facility-summary')) {
+        doc.body.classList.add('busho-print-facility'); window.print(); doc.body.classList.remove('busho-print-facility');
+      } else if (target.hasAttribute('data-font-size')) {
+        doc.documentElement.dataset.fontSize = target.dataset.fontSize;
+        try { localStorage.setItem('busho-font-size', target.dataset.fontSize); } catch {}
+      } else if (target.hasAttribute('data-profile-signout')) {
+        doc.querySelector('[data-busho-action="signout"]')?.click();
+      } else if (target.hasAttribute('data-open-worker-report')) {
         selectedId = target.getAttribute('data-open-worker-report');
         doc.querySelector('[data-portal-view="my-reports"]')?.click();
         render();
@@ -269,6 +289,17 @@
     }
 
     function handleInput(event) {
+      if (event.target.id === 'busho-profile-language') {
+        const select = doc.getElementById('lang-select');
+        if (select) { select.value = event.target.value; select.dispatchEvent(new Event('change', { bubbles: true })); }
+        try { localStorage.setItem('busho-language', event.target.value); } catch {}
+        return;
+      }
+      if (event.target.id === 'busho-profile-contrast') {
+        doc.documentElement.dataset.contrast = event.target.checked ? 'high' : 'normal';
+        try { localStorage.setItem('busho-civic-contrast', event.target.checked ? 'high' : 'normal'); } catch {}
+        return;
+      }
       if (event.target.id !== 'worker-report-search') return;
       const position = event.target.selectionStart;
       query = event.target.value.trim().toLowerCase();
