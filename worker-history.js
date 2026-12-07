@@ -103,7 +103,7 @@
       if (history) history.innerHTML = renderHistory(selected);
       if (pending) pending.innerHTML = renderPending();
       const count = pendingActionCount();
-      doc.dispatchEvent(new CustomEvent('busho:worker-pending-count', { detail: { count } }));
+      if (typeof CustomEvent === 'function') doc.dispatchEvent(new CustomEvent('busho:worker-pending-count', { detail: { count } }));
 
       const facility = worker?.facilities || null;
       const name = facility?.name || 'Facility assignment pending';
