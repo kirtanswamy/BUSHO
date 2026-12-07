@@ -413,3 +413,16 @@ html[data-contrast="high"] .busho-sync-badge{background:#fff!important;color:#00
 html[data-contrast="high"] .muted-copy,
 html[data-contrast="high"] .empty-state,
 html[data-contrast="high"] .section-kicker{color:#222!important}
+
+/* Facility stock signals — evidence only, never a computed ledger. */
+.busho-stock-signals{margin:18px 0 22px;border:1px solid #d8e3e8}
+.busho-signal-disclaimer{margin:0 0 12px;padding:9px 12px;border-left:3px solid #64748b;background:#f5f8fa;color:#405466;font-size:11px;line-height:1.5}
+.busho-signal-filters{display:flex;gap:6px;flex-wrap:wrap}
+.busho-signal-filters button{border:1px solid #cbd5df;border-radius:999px;background:#fff;padding:6px 10px;color:#334155;font-size:11px;font-weight:700;cursor:pointer}
+.busho-signal-filters button[aria-pressed=true]{background:#e8f0f5;border-color:#7892a6;color:#17324a}
+.busho-signal-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #e7edf1}
+.busho-signal-copy{min-width:0}.busho-signal-copy strong,.busho-signal-copy small{display:block}.busho-signal-copy strong{font-size:13px}.busho-signal-copy small{margin-top:3px;color:#64748b;font-size:11px}
+.busho-signal-pill{display:inline-flex;align-items:center;border-radius:999px;padding:5px 9px;font-size:10px;font-weight:800;white-space:nowrap}
+.busho-signal-critical{color:#B42318;background:#FEF3F2}.busho-signal-moderate{color:#9A3412;background:#FFF7ED}.busho-signal-safe{color:#065F46;background:#ECFDF5}
+.busho-signal-row .text-action{white-space:nowrap}
+@media(max-width:650px){.busho-signal-row{grid-template-columns:minmax(0,1fr) auto}.busho-signal-row .text-action{grid-column:1/-1;justify-self:start}.busho-signal-filters{width:100%}}
