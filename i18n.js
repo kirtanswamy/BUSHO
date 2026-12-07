@@ -472,7 +472,8 @@
     localStorage.setItem('busho-lang', lang);
 
     const locale = locales[lang];
-    const path = (window.location.pathname || '/').replace(/\\/+$/, '') || '/';
+    let path = String(window.location.pathname || '/');
+    while (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
     const pageTitles = {
       '/': ['BUSHO | Frontline SHC–PHC Medicine Stockout Coordination', 'BUSHO | SHC–PHC दवा कमी समन्वय'],
       '/signin': ['BUSHO | Role Workspace Sign In', 'BUSHO | भूमिका कार्यक्षेत्र में साइन इन'],
@@ -1625,7 +1626,7 @@
   let dynamicCopyObserver = null;
 
   function normaliseCopy(value) {
-    return String(value || '').replace(/\\s+/g, ' ').trim();
+    return String(value || '').trim().split(' ').filter(Boolean).join(' ');
   }
 
   function getCopyIndex() {
@@ -1644,20 +1645,11 @@
 
   function translateCopyValue(value, lang) {
     if (lang !== 'hi') return String(value ?? '');
-    const input = String(value ?? '');
-    const normalized = normaliseCopy(input);
+    let output = String(value ?? '');
     const map = getCopyIndex();
-    const exact = map.find(([source]) => source === normalized);
-    if (exact) {
-      const leading = input.match(/^\\s*/)?.[0] || '';
-      const trailing = input.match(/\\s*$/)?.[0] || '';
-      return leading + exact[1] + trailing;
-    }
-    let output = input;
     for (const [source, target] of map) {
-      if (source.length < 12 || !/[A-Za-z]/.test(source)) continue;
+      if (source.length < 2 || !/[A-Za-z]/.test(source)) continue;
       output = output.split(source).join(target);
-      output = output.replace(new RegExp('\\\\b' + escaped + '\\\\b', 'g'), target);
     }
     return output;
   }
