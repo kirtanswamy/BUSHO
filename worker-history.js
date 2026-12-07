@@ -102,6 +102,7 @@
 
       if (overview) overview.innerHTML = renderOverview(summary);
       if (history) history.innerHTML = renderHistory(selected);
+      const count = pendingActionCount();
       if (pending) pending.innerHTML = renderPending();
       const pendingNav = doc.querySelector('[data-portal-view="pending"]');
       if (pendingNav) {
@@ -111,7 +112,6 @@
         badge.hidden = count === 0;
         badge.setAttribute('aria-label', count + ' pending items');
       }
-      const count = pendingActionCount();
       if (typeof CustomEvent === 'function') doc.dispatchEvent(new CustomEvent('busho:worker-pending-count', { detail: { count } }));
 
       const facility = worker?.facilities || null;
@@ -213,11 +213,7 @@
         stockoutCases = Array.isArray(results[2]) ? results[2].filter(row => !worker?.facility_id || row.shc_facility_id === worker.facility_id) : [];
         reports.sort((a,b) => new Date(b.submitted_at || b.created_at)-new Date(a.submitted_at || a.created_at));
         if (selectedId && !reports.some(report => report.id === selectedId)) selectedId = null;
-        if (refreshed) {
-          const toast = doc.getElementById('toast-text');
-          if (toast) { toast.textContent = 'Pending items refreshed'; const host = doc.getElementById('toast'); if (host) host.classList.add('show'); }
-          else if (typeof window !== 'undefined' && typeof window.bushoToast === 'function') window.bushoToast('Pending items refreshed');
-        }
+        if (refreshed) error = ''; 
       } catch (cause) {
         reports = [];
         stockoutCases = [];
