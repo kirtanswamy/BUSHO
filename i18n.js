@@ -1626,7 +1626,7 @@
   let dynamicCopyObserver = null;
 
   function normaliseCopy(value) {
-    return String(value || '').trim().split(' ').filter(Boolean).join(' ');
+    return String(value || '').trim().split(/[ \\t\\r\\n]+/).filter(Boolean).join(' ');
   }
 
   function getCopyIndex() {
@@ -1643,13 +1643,36 @@
     return copyIndex;
   }
 
+  function replaceCopyFragment(value, source, target) {
+    let result = '';
+    let cursor = 0;
+    const startsWithWord = /[A-Za-z0-9]/.test(source.charAt(0));
+    const endsWithWord = /[A-Za-z0-9]/.test(source.charAt(source.length - 1));
+    let index = value.indexOf(source, cursor);
+    while (index !== -1) {
+      const before = index > 0 ? value.charAt(index - 1) : '';
+      const after = value.charAt(index + source.length);
+      const leftBoundary = !startsWithWord || !before || !/[A-Za-z0-9]/.test(before);
+      const rightBoundary = !endsWithWord || !after || !/[A-Za-z0-9]/.test(after);
+      if (leftBoundary && rightBoundary) {
+        result += value.slice(cursor, index) + target;
+        cursor = index + source.length;
+      } else {
+        result += value.slice(cursor, index + 1);
+        cursor = index + 1;
+      }
+      index = value.indexOf(source, cursor);
+    }
+    return result + value.slice(cursor);
+  }
+
   function translateCopyValue(value, lang) {
     if (lang !== 'hi') return String(value ?? '');
     let output = String(value ?? '');
     const map = getCopyIndex();
     for (const [source, target] of map) {
       if (source.length < 2 || !/[A-Za-z]/.test(source)) continue;
-      output = output.split(source).join(target);
+      output = replaceCopyFragment(output, source, target);
     }
     return output;
   }
@@ -1671,7 +1694,7 @@
   }
 
   function applyAttributeCopy(element, attribute, lang) {
-    if (!element || !element.hasAttribute || !element.hasAttribute(attribute)) return;
+    if (!element || !element.hasAttribute || !element.hasAttribute(attribute) || element.hasAttribute('data-i18n-attr')) return;
     let originals = originalAttributes.get(element);
     let outputs = appliedAttributes.get(element);
     if (!originals) { originals = new Map(); originalAttributes.set(element, originals); }
