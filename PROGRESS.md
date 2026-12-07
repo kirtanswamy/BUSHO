@@ -1,3 +1,83 @@
+# BUSHO — Current continuation checkpoint (2026-12-07)
+
+Repository: https://github.com/kirtanswamy/BUSHO
+Current continuation branch: `expo-go` (SHC Health Worker mobile app)
+Verified application dependency commit: `04ea613a7eed35eb9eb1745301fd6e4ae8be92d6`
+Mobile verification documentation commit: `74ff0f6f42f23a2320bbd29f337edcf5b7a09199`
+Production: unchanged. No hosted Supabase mutation, operational provisioning, PR merge or production deployment was performed.
+
+> This checkpoint supersedes older mobile dependency/CI notes below where they conflict. Historical implementation notes are retained for audit context.
+
+## 2026-12-07 repository audit and verified work
+
+### Branch choice and code review
+
+- Read this progress file and reviewed the current `expo-go` tree, recent commits, mobile package manifest/lockfile, Worker Mobile CI workflow, app configuration, README and relevant worker identity/timeline source before editing.
+- Selected `expo-go` because it contains the latest BUSHO worker-mobile implementation. Kept it separate from `feature/chhattisgarh-operational-workflow`; no cross-branch merge or cherry-pick was performed.
+- Mobile milestones M1.1–M1.6 are implemented: app foundation/design system, worker authentication and verified facility identity, four-tab shell, scoped stockout/timeline reads, guarded worker submission and recovery, and worker experience/reliability improvements.
+- December 2 commits hardened async case data, retry network state and submit completion against worker/account changes. The field timeline query is scoped to the authenticated worker and assigned facility, with an optional case filter; stale responses are ignored when identity/case scope changes. The current implementation was reviewed and no application-logic change was justified in this session.
+
+### Expo SDK 58 dependency compatibility repair
+
+- Previous Worker Mobile CI run [46855461764](https://github.com/kirtanswamy/BUSHO/actions/runs/46855461764) failed at `expo install --check`: Expo, Expo Network and Expo Router did not match the SDK's bundled compatibility map. TypeScript had passed; Expo Doctor and Android export were skipped.
+- Used Expo SDK 58 compatibility metadata and `npx expo install --fix` to regenerate the package manifest and lockfile together. Transitive lockfile entries were not hand-edited.
+- Commit `04ea613a7eed35eb9eb1745301fd6e4ae8be92d6` updates only `apps/worker-mobile/package.json` and `apps/worker-mobile/package-lock.json`.
+- Manifest and lockfile now agree: `expo@~58.1.1` (resolved `58.1.1`), `expo-network@~58.0.6` (resolved `58.0.6`), and `expo-router@~58.0.34` (resolved `58.0.34`).
+- README verification note added in `74ff0f6f42f23a2320bbd29f337edcf5b7a09199`.
+- A temporary dependency-refresh workflow was used to generate and validate these package files, then deleted from `expo-go` in commit `1cb40f73c690cafbd8f402f5abfedd040d23554d`. The regular `worker-mobile-ci.yml` remains the ongoing validation workflow; the temporary workflow file is absent from the branch tree.
+
+### CI evidence
+
+- Dependency refresh run [47741119292](https://github.com/kirtanswamy/BUSHO/actions/runs/47741119292): **success** — clean `npm ci`, Expo SDK dependency alignment, `expo install --check`, TypeScript, Expo Doctor and Android JavaScript bundle export all passed. Generated package files were committed only after those checks passed.
+- Regular Worker Mobile CI run [47741462646](https://github.com/kirtanswamy/BUSHO/actions/runs/47741462646): **success** — locked install, TypeScript, Expo package compatibility, Expo Doctor and Android JavaScript bundle export all passed.
+- Repository CI run [47741462665](https://github.com/kirtanswamy/BUSHO/actions/runs/47741462665): **success** — Node 18/22/24 checks, PostgreSQL 17 migration/security/RLS/workflow contracts and civic-layout browser check all passed.
+- These are GitHub-hosted CI and disposable CI database results. They do not prove hosted Supabase availability, production migration state, live Auth provisioning, or a physical-device workflow.
+
+## Current worker-mobile status
+
+| Area | Status |
+|---|---|
+| M1.1 design/foundation and SecureStore-backed Supabase client | Implemented |
+| M1.2 authentication and verified worker/facility identity gate | Implemented |
+| M1.3 authenticated four-tab worker shell | Implemented |
+| M1.4 worker/facility-scoped stockout and timeline reads | Implemented |
+| M1.5 guarded worker submission and pending-write recovery | Implemented; demo-environment permission boundary applies |
+| M1.6 worker UX, preferences, connectivity and reliability | Implemented; latest cloud CI green |
+| Expo SDK 58 package compatibility | Repaired; regular CI green |
+| Physical Android/Expo Go acceptance | Not verified in this session |
+| EAS project linking and preview environment | Pending owner Expo-account setup |
+| Native EAS APK/AAB/iOS build | Not verified or built in this session |
+| Production readiness | Blocked; do not infer from CI |
+
+## Remaining work — next execution order
+
+1. **Physical Android/Expo Go walkthrough:** use a matching Expo Go SDK 58 client; verify app boot, sign-in, worker/facility identity, synthetic marker, tabs, stockout list and per-case timeline.
+2. **Synthetic demo workflow:** in BUSHO-Demo only, test submission, server acknowledgement, reload/history, account switching and cross-facility isolation using approved synthetic users/facilities.
+3. **Offline/interrupted-write tests:** simulate connectivity loss before send, response interruption after send, app restart, server reconciliation and explicit retry. Verify the original case UUID/payload is reused without duplicate cases/events. A duplicate-ID conflict hidden by worker RLS must remain blocked for administrator review.
+4. **Field accessibility/usability:** test A-/A/A+ type scale, high contrast, labels, tap targets, long facility/medicine names, slow network and smaller Android screens.
+5. **EAS setup:** link only through the owner's Expo account and commit the actual `extra.eas.projectId` returned by EAS; never invent one. Configure the EAS preview environment with BUSHO-Demo URL and publishable key only. Never place a service-role key in an `EXPO_PUBLIC_*` variable.
+6. **Controlled preview APK:** after preview-environment and synthetic acceptance checks, build an internal Android APK. Keep signing credentials in Expo's credential manager. Store distribution and iOS builds remain separate release gates.
+7. **Demo grant reconciliation:** the mobile README records that worker INSERT/UPDATE permission was applied directly to BUSHO-Demo and is not yet represented by a checked-in migration. Before enabling writes elsewhere, review and version the exact grant and deliberately apply it only to an approved non-production environment.
+8. **Keep web work separate:** before editing the operational web app, switch deliberately to `feature/chhattisgarh-operational-workflow` and reread its current progress and code. Do not assume `expo-go` contains the latest web work.
+
+## Separate operational web screening status (read-only review)
+
+- Operational branch reviewed: `feature/chhattisgarh-operational-workflow`, head `e02374bdfc8097b9864db0e05d18f442cb3c2e9c` (2026-12-01).
+- Draft PR #5 remains open and unmerged: https://github.com/kirtanswamy/BUSHO/pull/5.
+- CI run [47626448377](https://github.com/kirtanswamy/BUSHO/actions/runs/47626448377) passed on that operational head. Vercel commit status was success; the PR's last recorded ready preview points to https://busho.de5.net. A ready preview is not a production release.
+- No operational web branch changes were made in this session. Keep PR #5 draft until source review, authoritative facility data, an approved non-production environment and release gates are complete.
+
+## Governance and release boundary — unchanged
+
+- Hosted Supabase environment availability and migration-ledger reconciliation remain unresolved in the previous release checkpoint. Do not connect to or mutate hosted BUSHO production, provision operational users/facilities, or deploy Edge Functions as part of this continuation.
+- Current authoritative Chhattisgarh facility master and verified operational facility assignments remain outstanding.
+- All 278 Chhattisgarh EDL rows remain source transcription/review material pending authorised pharmacist/CGMSC review; no normalized catalogue import or operational medicine mapping is approved.
+- No healthcare authority, facility-owner, pharmacist/CGMSC, privacy/security or operational-owner approval is established by this session.
+- Continue to exclude patient-identifiable data and avoid claims of live/official inventory, government affiliation, procurement authority or unverified government-system integration.
+- Production remains **BLOCKED**. Do not convert a draft PR to ready, merge, promote Vercel production, apply hosted migrations, provision operational accounts/facilities or claim live workflow acceptance without the approvals and evidence specified in the release checkpoint below.
+
+---
+
 ## Release integration checkpoint — 2026-11-15 (updated)
 
 Repository: https://github.com/kirtanswamy/BUSHO
