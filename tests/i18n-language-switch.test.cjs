@@ -107,7 +107,7 @@ function createHarness() {
     const node = {
       nodeType: 3,
       nodeValue: value,
-      parentElement: { closest: () => null }
+      parentElement: { closest: () => null, querySelectorAll: () => [] }
     };
     textNodes.push(node);
     return node;
@@ -126,7 +126,7 @@ test('language selector exposes only English and Hindi and persists both directi
   ];
 
   app.dispatch('DOMContentLoaded');
-  assert.deepEqual(app.window.BUSHO_I18N.getLocales(), ['en', 'hi']);
+  assert.deepEqual(Array.from(app.window.BUSHO_I18N.getLocales()), ['en', 'hi']);
   assert.deepEqual(app.selector.options.map(option => option.value), ['en', 'hi']);
 
   app.window.BUSHO_I18N.setLanguage('hi');
