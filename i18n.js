@@ -1626,7 +1626,7 @@
   let dynamicCopyObserver = null;
 
   function normaliseCopy(value) {
-    return String(value || '').trim().split(/[ \\t\\r\\n]+/).filter(Boolean).join(' ');
+    return String(value || '').trim().replace(/\s+/g, ' ');
   }
 
   function getCopyIndex() {
