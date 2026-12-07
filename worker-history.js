@@ -77,6 +77,7 @@
     let busy = false;
     let error = '';
     let refreshed = false;
+    let facilityContext = null;
 
     function visibleReports() {
       return reports.filter(report => {
@@ -193,37 +194,57 @@
 
     function pendingItems() {
       const reportItems = reports.filter(report => ['draft','correction_requested'].includes(report.status)).map(report => ({ kind: 'report', id: report.id, facility: report.facilities?.name || 'Assigned facility', label: report.status === 'draft' ? 'Saved draft' : 'Correction requested', detail: report.review_note || report.original_text || '', date: report.updated_at || report.created_at, cta: report.status === 'draft' ? 'Continue draft →' : 'Review & resubmit →' }));
-      const caseItems = stockoutCases.filter(row => (!worker?.facility_id || row.shc_facility_id === worker.facility_id) && ['phc_handover_recorded','collected_by_shc','clarification_requested'].includes(row.status)).map(row => ({ kind: 'stockout', id: row.id, facility: worker?.facilities?.name || 'Assigned SHC', label: row.status === 'clarification_requested' ? 'PHC clarification requested' : 'PHC handover · SHC action pending', detail: [row.medicine_name, row.medicine_strength_form, row.status === 'clarification_requested' ? row.phc_review_note : row.phc_handover_reference].filter(Boolean).join(' · '), date: row.updated_at || row.created_at || row.observed_at, cta: row.status === 'clarification_requested' ? 'Respond / Recount →' : 'Confirm physical receipt →' }));
+      const caseItems = stockoutCases.filter(row => worker?.facility_id && row.shc_facility_id === worker.facility_id && ['phc_handover_recorded','phc_to_shc_handover_recorded','collected_by_shc','clarification_requested'].includes(row.status)).map(row => ({ kind: 'stockout', id: row.id, facility: worker?.facilities?.name || 'Assigned SHC', label: row.status === 'clarification_requested' ? 'PHC clarification requested' : 'PHC handover · SHC action pending', detail: [row.medicine_name, row.medicine_strength_form, row.status === 'clarification_requested' ? row.phc_review_note : row.phc_handover_reference].filter(Boolean).join(' · '), date: row.updated_at || row.created_at || row.observed_at, cta: row.status === 'clarification_requested' ? 'Respond / Recount →' : 'Confirm physical receipt →' }));
       return [...caseItems, ...reportItems].sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
     }
     function pendingActionCount() { return pendingItems().length; }
     function renderFacilityProfile() {
-      const facility = worker?.facilities || {};
+      const facility = worker?.facilities || facilityContext?.facility || {};
       const facilityNode = doc.querySelector('[data-module="facility"]');
-      const parentName = worker?.parent_phc?.name || worker?.parent_facility?.name || 'Not resolved from a verified link';
-      if (facilityNode) facilityNode.innerHTML = '<div class="module-heading"><div><p class="section-kicker">VERIFIED ASSIGNMENT</p><h2>My Facility</h2></div><button type="button" class="btn btn-secondary" data-print-facility-summary>Print Facility Summary (A4)</button></div><article class="module-card"><h3>SHC → Linked Parent PHC</h3><dl><dt>Assigned SHC</dt><dd>' + escapeHtml(facility.name || 'Not assigned') + '</dd><dt>District</dt><dd>' + escapeHtml(facility.district || 'Not recorded') + '</dd><dt>Block LGD</dt><dd>' + escapeHtml(facility.block_lgd_code || 'Not recorded') + '</dd><dt>Verified Parent PHC</dt><dd>' + escapeHtml(parentName) + '</dd></dl></article><section class="module-card"><h3>Facility Stockout Activity Summary</h3><div class="busho-facility-metrics"><button type="button" data-stockout-summary="open"><strong>' + stockoutCases.filter(x => !['closed','cancelled','received_at_shc'].includes(x.status)).length + '</strong> Open requests</button><button type="button" data-stockout-summary="awaiting"><strong>' + stockoutCases.filter(x => ['phc_handover_recorded','collected_by_shc','partially_received_at_shc','discrepancy_recorded','no_receipt_recorded'].includes(x.status)).length + '</strong> Awaiting SHC receipt</button><button type="button" data-stockout-summary="completed"><strong>' + stockoutCases.filter(x => ['received_at_shc','closed'].includes(x.status)).length + '</strong> Completed receipts</button></div></section><article class="module-card"><h3>Official Systems Reference</h3><p>Paper registers and Chhattisgarh DPDMIS-AAM remain authoritative. BUSHO stores dated observations and coordination evidence, not a live stock balance.</p></article>';
+      const parentName = facilityContext?.parent?.name || worker?.parent_phc?.name || worker?.parent_facility?.name || 'Not resolved from a verified link';
+      const facilityName = facility.name || 'Not assigned';
+      const openCount = stockoutCases.filter(row => !['closed','cancelled','received_at_shc'].includes(row.status)).length;
+      const awaitingCount = stockoutCases.filter(row => ['phc_handover_recorded','collected_by_shc','partially_received_at_shc','discrepancy_recorded','no_receipt_recorded'].includes(row.status)).length;
+      const completedCount = stockoutCases.filter(row => ['received_at_shc','closed'].includes(row.status)).length;
+      if (facilityNode) facilityNode.innerHTML =
+        '<div class="module-heading"><div><p class="section-kicker">VERIFIED ASSIGNMENT</p><h2>My Facility</h2></div><button type="button" class="btn btn-secondary" data-print-facility-summary>Print Facility Summary (A4)</button></div>' +
+        '<article class="module-card"><h3>SHC → Linked Parent PHC</h3><dl><dt>Assigned SHC</dt><dd>' + escapeHtml(facilityName) + '</dd><dt>District</dt><dd>' + escapeHtml(facility.district || 'Not recorded') + '</dd><dt>Block LGD</dt><dd>' + escapeHtml(facility.block_lgd_code || 'Not recorded') + '</dd><dt>Sub-Health Centre (AAM-SHC)</dt><dd>' + escapeHtml(facilityName) + '</dd><dt>Verified Parent PHC</dt><dd>' + escapeHtml(parentName) + '</dd></dl></article>' +
+        '<section class="module-card"><h3>Facility Stockout Activity Summary</h3><div class="busho-facility-metrics"><button type="button" data-stockout-summary="open"><strong>' + openCount + '</strong> Open requests</button><button type="button" data-stockout-summary="awaiting"><strong>' + awaitingCount + '</strong> Awaiting SHC receipt</button><button type="button" data-stockout-summary="completed"><strong>' + completedCount + '</strong> Completed receipts</button></div></section>' +
+        '<article class="module-card"><h3>Official Systems Reference</h3><p>Paper registers and Chhattisgarh DPDMIS-AAM remain authoritative. BUSHO stores dated observations and coordination evidence, not a live stock balance.</p></article>';
       const profileNode = doc.querySelector('[data-module="profile"]');
-      if (profileNode) profileNode.innerHTML = '<div class="module-heading"><p class="section-kicker">ACCOUNT & RESPONSIBILITIES</p><h2>My Profile</h2></div><article class="module-card"><h3>Role & Authority Boundary Matrix</h3><div class="busho-authority-grid"><div><h4>Permitted in BUSHO</h4><ul><li>Submit non-identifying field reports and physical observations</li><li>Respond to PHC clarification requests</li><li>Record SHC receipt and discrepancies</li></ul></div><div><h4>Outside your scope</h4><ul><li>Approve reports or PHC fulfilment</li><li>Submit official DPDMIS indents</li><li>Certify live stock balances or allocate PHC stock</li><li>Access unrelated facilities or patient-identifiable data</li></ul></div></div><p><strong>Application role:</strong> SHC Health Worker</p><p><strong>Cadre:</strong> ' + escapeHtml(profile.cadre || worker?.cadre || 'Not recorded') + ' (CHO / ANM / MPW)</p><p><strong>Verified facility:</strong> ' + escapeHtml(facility.name || 'Not assigned') + '</p><p>Additional or dual facility assignments appear only after administrator verification.</p></article><article class="module-card"><h3>Display & Language Preferences</h3><label>Language <select id="busho-profile-language"><option value="en">English</option><option value="hi">हिन्दी</option></select></label><div><button type="button" data-font-size="small">A-</button><button type="button" data-font-size="normal">A</button><button type="button" data-font-size="large">A+</button></div><label><input type="checkbox" id="busho-profile-contrast"> High Contrast</label><button type="button" class="btn btn-secondary" data-profile-signout>Sign out</button></article>';
+      const language = doc.documentElement?.lang || 'en';
+      let scale = '1', contrast = false;
+      try { scale = localStorage.getItem('busho-civic-scale') || '1'; contrast = localStorage.getItem('busho-civic-contrast') === 'high'; } catch {}
+      const fontSize = scale === '0.9' ? 'small' : scale === '1.15' ? 'large' : 'normal';
+      const appRole = profile.role === 'worker' ? 'SHC Health Worker' : (profile.role || 'SHC Health Worker');
+      const cadre = profile.cadre || worker?.cadre || 'Not recorded';
+      if (profileNode) profileNode.innerHTML =
+        '<div class="module-heading"><p class="section-kicker">ACCOUNT & RESPONSIBILITIES</p><h2>My Profile</h2></div><article class="module-card"><h3>Role & Authority Boundary Matrix</h3><div class="busho-authority-grid"><div><h4>Permitted in BUSHO</h4><ul><li>Submit non-identifying field reports and physical observations</li><li>Respond to PHC clarification requests</li><li>Record SHC receipt and discrepancies</li></ul></div><div><h4>Outside your scope</h4><ul><li>Approve reports or PHC fulfilment</li><li>Submit official DPDMIS indents</li><li>Certify live stock balances or allocate PHC stock</li><li>Access unrelated facilities or patient-identifiable data</li></ul></div></div><p><strong>Application role:</strong> ' + escapeHtml(appRole) + '</p><p><strong>Cadre:</strong> ' + escapeHtml(cadre) + ' (CHO / ANM / MPW)</p><p><strong>Verified facility:</strong> ' + escapeHtml(facilityName) + '</p><p>Additional or dual facility assignments appear only after administrator verification.</p></article>' +
+        '<article class="module-card"><h3>Display & Language Preferences</h3><label>Language <select id="busho-profile-language"><option value="en" ' + (language === 'en' ? 'selected' : '') + '>English</option><option value="hi" ' + (language === 'hi' ? 'selected' : '') + '>हिन्दी</option></select></label>' +
+        '<div class="busho-profile-font-controls"><button type="button" data-font-size="small" aria-pressed="' + (fontSize === 'small') + '">A-</button><button type="button" data-font-size="normal" aria-pressed="' + (fontSize === 'normal') + '">A</button><button type="button" data-font-size="large" aria-pressed="' + (fontSize === 'large') + '">A+</button></div>' +
+        '<label><input type="checkbox" id="busho-profile-contrast" ' + (contrast ? 'checked' : '') + '> High Contrast</label><button type="button" class="btn btn-secondary" data-profile-signout>Sign out</button></article>';
     }
 
     function renderPending() {
       const rows = pendingItems();
       const html = rows.map(item => '<div class="simple-row"><span><strong>' + escapeHtml(item.facility) + ' · ' + escapeHtml(item.label) + '</strong><small>' + escapeHtml(item.detail) + ' · ' + escapeHtml(formatDate(item.date)) + '</small></span><button type="button" class="text-action" data-pending-kind="' + item.kind + '" data-pending-id="' + escapeHtml(item.id) + '">' + escapeHtml(item.cta) + '</button></div>').join('');
-      return '<div class="module-heading"><div><p class="section-kicker">ACTION REQUIRED</p><h2>Pending Confirmation <span class="pending-count-inline">' + rows.length + '</span></h2><p>Stockout handovers, clarification requests, returned reports and saved drafts awaiting your action.</p></div><button class="btn btn-quiet" data-refresh-worker-reports ' + (busy ? 'disabled aria-busy="true"' : '') + '>' + (busy ? 'Refreshing…' : 'Refresh') + '</button></div>' + (error ? '<p class="portal-login-error" role="alert">' + escapeHtml(error) + '</p>' : '') + '<article class="module-card">' + (html || '<p class="empty-state">No items are waiting for your action.</p>') + '</article>';
+      return '<div class="module-heading"><div><p class="section-kicker">ACTION REQUIRED</p><h2>Pending Confirmation <span class="pending-count-inline">' + rows.length + '</span></h2><p>Stockout handovers, clarification requests, returned reports and saved drafts awaiting your action.</p></div><button class="btn btn-quiet" data-refresh-worker-reports ' + (busy ? 'disabled aria-busy="true"' : '') + '>' + (busy ? '<span class="busho-inline-spinner" aria-hidden="true"></span> Refreshing…' : 'Refresh') + '</button></div>' + (error ? '<p class="portal-login-error" role="alert">' + escapeHtml(error) + '</p>' : '') + '<article class="module-card">' + (html || '<p class="empty-state">No items are waiting for your action.</p>') + '</article>';
     }
 
     async function load() {
       if (busy) return;
+      const wasRefresh = refreshed;
+      let succeeded = false;
       busy = true; error = ''; render();
       try {
         await client.requireActiveProfile(['worker']);
         const results = await Promise.all([client.getMyWorker(), client.listMyReports(), typeof client.listMyStockoutCases === 'function' ? client.listMyStockoutCases() : Promise.resolve([])]);
         worker = results[0];
         reports = Array.isArray(results[1]) ? results[1] : [];
-        stockoutCases = Array.isArray(results[2]) ? results[2].filter(row => !worker?.facility_id || row.shc_facility_id === worker.facility_id) : [];
+        stockoutCases = worker?.facility_id && Array.isArray(results[2]) ? results[2].filter(row => row.shc_facility_id === worker.facility_id) : [];
         reports.sort((a,b) => new Date(b.submitted_at || b.created_at)-new Date(a.submitted_at || a.created_at));
         if (selectedId && !reports.some(report => report.id === selectedId)) selectedId = null;
-        if (refreshed) error = ''; 
+        succeeded = true;
       } catch (cause) {
         reports = [];
         stockoutCases = [];
@@ -234,8 +255,10 @@
         busy = false;
         refreshed = false;
         render();
+        if (wasRefresh && succeeded && typeof CustomEvent === 'function' && typeof doc.dispatchEvent === 'function') doc.dispatchEvent(new CustomEvent('busho:toast', { detail: { message: 'Pending items refreshed', kind: 'success' } }));
       }
     }
+    function refresh() { refreshed = true; return load(); }
 
     function resumeReport(id) {
       const report = reports.find(row => row.id === id);
@@ -261,8 +284,10 @@
       } else if (target.hasAttribute('data-print-facility-summary')) {
         doc.body.classList.add('busho-print-facility'); window.print(); doc.body.classList.remove('busho-print-facility');
       } else if (target.hasAttribute('data-font-size')) {
-        doc.documentElement.dataset.fontSize = target.dataset.fontSize;
-        try { localStorage.setItem('busho-font-size', target.dataset.fontSize); } catch {}
+        const scale = ({ small: '0.9', normal: '1', large: '1.15' })[target.dataset.fontSize] || '1';
+        doc.documentElement.style?.setProperty('--civic-scale', scale);
+        try { localStorage.setItem('busho-civic-scale', scale); } catch {}
+        renderFacilityProfile();
       } else if (target.hasAttribute('data-profile-signout')) {
         doc.querySelector('[data-busho-action="signout"]')?.click();
       } else if (target.hasAttribute('data-open-worker-report')) {
@@ -290,13 +315,16 @@
 
     function handleInput(event) {
       if (event.target.id === 'busho-profile-language') {
-        const select = doc.getElementById('lang-select');
-        if (select) { select.value = event.target.value; select.dispatchEvent(new Event('change', { bubbles: true })); }
-        try { localStorage.setItem('busho-language', event.target.value); } catch {}
+        const language = event.target.value === 'hi' ? 'hi' : 'en';
+        const i18n = globalThis.BUSHO_I18N;
+        if (i18n && typeof i18n.setLanguage === 'function') i18n.setLanguage(language);
+        else { const select = doc.getElementById('lang-select'); if (select) { select.value = language; select.dispatchEvent(new Event('change', { bubbles: true })); } }
+        try { localStorage.setItem('busho-lang', language); } catch {}
         return;
       }
       if (event.target.id === 'busho-profile-contrast') {
-        doc.documentElement.dataset.contrast = event.target.checked ? 'high' : 'normal';
+        if (event.target.checked) doc.documentElement.dataset.contrast = 'high';
+        else delete doc.documentElement.dataset.contrast;
         try { localStorage.setItem('busho-civic-contrast', event.target.checked ? 'high' : 'normal'); } catch {}
         return;
       }
@@ -309,18 +337,21 @@
       try { next?.setSelectionRange(position, position); } catch {}
     }
 
+    function handleFacilityContext(event) { facilityContext = event.detail || null; renderFacilityProfile(); }
     function start() {
       doc.addEventListener('click', handleClick);
       doc.addEventListener('input', handleInput);
+      doc.addEventListener('change', handleInput);
+      doc.addEventListener('busho:worker-facility-context', handleFacilityContext);
       load();
     }
-
     function stop() {
       doc.removeEventListener('click', handleClick);
       doc.removeEventListener('input', handleInput);
+      doc.removeEventListener('change', handleInput);
+      doc.removeEventListener('busho:worker-facility-context', handleFacilityContext);
     }
-
-    return Object.freeze({ start, stop, load, resumeReport, getState: () => ({ reports: reports.slice(), stockoutCases: stockoutCases.slice(), worker, selectedId, filter, query, busy, error, pendingCount: pendingActionCount() }) });
+    return Object.freeze({ start, stop, load, refresh, resumeReport, getState: () => ({ reports: reports.slice(), stockoutCases: stockoutCases.slice(), worker, facilityContext, selectedId, filter, query, busy, error, pendingCount: pendingActionCount() }) });
   }
 
   return Object.freeze({ createController, escapeHtml, statusLabel, summarize, itemView, formatDate });

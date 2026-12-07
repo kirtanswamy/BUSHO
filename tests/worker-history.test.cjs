@@ -16,6 +16,7 @@ function makeDocument() {
     },
     querySelectorAll() { return []; },
     getElementById() { return null; },
+    dispatchEvent(event) { this.dispatched = this.dispatched || []; this.dispatched.push(event); return true; },
     addEventListener() {},
     removeEventListener() {}
   };
@@ -74,7 +75,7 @@ test('worker report item detail preserves quantity, uncertainty and source phras
   });
 });
 
-test('worker history renders server-backed records and leaves profile and facility presentation to portal redesign', async () => {
+test('worker history renders server-backed records with verified facility and authority profile', async () => {
   const doc = makeDocument();
   const controller = history.createController({
     client: {
@@ -92,8 +93,11 @@ test('worker history renders server-backed records and leaves profile and facili
   assert.match(doc.modules.get('overview').innerHTML, /Reports saved/);
   assert.match(doc.modules.get('my-reports').innerHTML, /Facility A/);
   assert.match(doc.modules.get('pending').innerHTML, /Please verify the patient count and stock unit/);
-  assert.equal(doc.modules.get('facility').innerHTML, '');
-  assert.equal(doc.modules.get('profile').innerHTML, '');
+  assert.match(doc.modules.get('facility').innerHTML, /SHC → Linked Parent PHC/);
+  assert.match(doc.modules.get('facility').innerHTML, /Paper registers and Chhattisgarh DPDMIS-AAM remain authoritative/);
+  assert.match(doc.modules.get('profile').innerHTML, /Role & Authority Boundary Matrix/);
+  assert.match(doc.modules.get('profile').innerHTML, /Application role:/);
+  assert.match(doc.modules.get('profile').innerHTML, /Cadre:/);
 });
 
 test('worker history keeps honest report empty states without taking ownership of profile or facility views', async () => {
@@ -109,9 +113,9 @@ test('worker history keeps honest report empty states without taking ownership o
   });
   await controller.load();
   assert.match(doc.modules.get('my-reports').innerHTML, /No reports match this filter/);
-  assert.equal(doc.modules.get('facility').innerHTML, '');
-  assert.equal(doc.modules.get('profile').innerHTML, '');
-  assert.match(doc.modules.get('pending').innerHTML, /No drafts or correction requests/);
+  assert.match(doc.modules.get('facility').innerHTML, /Not assigned/);
+  assert.match(doc.modules.get('profile').innerHTML, /Outside your scope/);
+  assert.match(doc.modules.get('pending').innerHTML, /No items are waiting for your action/);
 });
 
 test('returned reports can be resumed through the authenticated report editor', async () => {
@@ -141,4 +145,21 @@ test('returned reports can be resumed through the authenticated report editor', 
 
 test('worker history escapes untrusted report text before rendering', () => {
   assert.equal(history.escapeHtml('<script>alert(1)</script>'), '&lt;script&gt;alert(1)&lt;/script&gt;');
+});
+
+test('pending confirmation aggregates SHC handovers, collection, clarification, returned reports and drafts',async()=>{
+ const doc=makeDocument(),cases=[
+ {id:'c-handover',shc_facility_id:'f-1',status:'phc_handover_recorded',medicine_name:'Amlodipine',medicine_strength_form:'5 mg tablet',phc_handover_reference:'PHC-1',created_at:'2026-12-07T07:00:00Z'},
+ {id:'c-collected',shc_facility_id:'f-1',status:'collected_by_shc',medicine_name:'Telmisartan',medicine_strength_form:'40 mg tablet',created_at:'2026-12-07T06:00:00Z'},
+ {id:'c-clarify',shc_facility_id:'f-1',status:'clarification_requested',medicine_name:'ORS',phc_review_note:'Please recount the packs',created_at:'2026-12-07T05:00:00Z'},
+ {id:'c-other',shc_facility_id:'f-2',status:'phc_handover_recorded',medicine_name:'Out of scope',created_at:'2026-12-07T08:00:00Z'}
+ ];
+ const controller=history.createController({client:{
+  async requireActiveProfile(){},async getMyWorker(){return{facility_id:'f-1',facilities:{name:'Facility A',district:'Balod',block_lgd_code:'1234'}};},
+  async listMyReports(){return sampleReports();},async listMyStockoutCases(){return cases;}
+ },document:doc,profile:{id:'auth-1',role:'worker'}});
+ await controller.load();assert.equal(controller.getState().pendingCount,5);
+ const html=doc.modules.get('pending').innerHTML;
+ assert.match(html,/Confirm physical receipt/);assert.match(html,/Respond \/ Recount/);
+ assert.match(html,/Review &amp; resubmit/);assert.match(html,/Continue draft/);assert.doesNotMatch(html,/Out of scope/);
 });

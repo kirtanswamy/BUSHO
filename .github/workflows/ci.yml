@@ -186,6 +186,10 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:busho_test_password@localhost:5432/postgres
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261205152000_busho_hypertension_reference_evidence.sql
+      - name: Apply BUSHO facility stock signal threshold migration
+        env:
+          DATABASE_URL: postgres://postgres:busho_test_password@localhost:5432/postgres
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261207130000_busho_inventory_watch_threshold.sql
 
       - name: Audit exposed-schema RLS, grants and SECURITY DEFINER helpers
         env:

@@ -10,6 +10,7 @@
   let cases = [];
   let inventory = [];
   let signalFilter = 'all';
+  let caseFilter = 'all';
   let generation = 0;
 
   const $ = selector => page.querySelector(selector);
@@ -75,33 +76,10 @@
     }
     return '';
   }
-  function relativeTime(value) {
-    const time = new Date(value).getTime();
-    if (!Number.isFinite(time)) return 'date unavailable';
-    const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
-    if (minutes < 60) return minutes + 'm ago';
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return hours + 'h ago';
-    const days = Math.floor(hours / 24);
-    return days + 'd ago';
-  }
   function signalRows() {
-    const latestByItem = inventory.map(item => {
-      const snapshots = Array.isArray(item.inventory_snapshots) ? item.inventory_snapshots.filter(s => s.observed_at && Number.isFinite(Number(s.quantity))).sort((a,b) => new Date(b.observed_at)-new Date(a.observed_at)) : [];
-      const latest = snapshots[0] || null;
-      const open = cases.some(row => row.shc_facility_id === context?.worker?.facility_id && row.medicine_name?.toLowerCase() === item.name?.toLowerCase() && !['closed','cancelled','received_at_shc'].includes(row.status));
-      const age = latest ? (Date.now() - new Date(latest.observed_at).getTime()) / 86400000 : Infinity;
-      const qty = latest ? Number(latest.quantity) : null;
-      const tier = open || (qty !== null && qty <= 0) ? 'critical' : age > 7 ? 'moderate' : 'safe';
-      return { item, latest, qty, tier, open };
-    });
-    const activeCases = cases.filter(row => row.shc_facility_id === context?.worker?.facility_id && !['closed','cancelled','received_at_shc'].includes(row.status));
-    activeCases.forEach(row => {
-      if (latestByItem.some(x => x.item.name?.toLowerCase() === row.medicine_name?.toLowerCase())) return;
-      latestByItem.push({ item: { id: 'case-' + row.id, name: row.medicine_name, item_code: row.medicine_source_reference || '', unit: row.quantity_unit }, latest: { quantity: row.reported_quantity, observed_at: row.observed_at, source: 'stockout_case' }, qty: Number(row.reported_quantity), tier: 'critical', open: true, caseId: row.id });
-    });
-    const rank = { critical: 0, moderate: 1, safe: 2 };
-    return latestByItem.sort((a,b) => rank[a.tier]-rank[b.tier] || new Date(a.latest?.observed_at || 0)-new Date(b.latest?.observed_at || 0));
+    const signals = root.BUSHO_WORKER_STOCK_SIGNALS;
+    if (!signals || typeof signals.rankFacilityStockSignals !== 'function') return [];
+    return signals.rankFacilityStockSignals({ facilityId: context?.worker?.facility_id || null, inventory, cases, includeSyntheticDemo: context?.link?.data_mode === 'synthetic_demo', now: Date.now() });
   }
   function renderSignals() {
     const host = $('#worker-stock-signals');
@@ -110,10 +88,11 @@
     const rows = all.filter(row => signalFilter === 'all' || row.tier === signalFilter);
     const badge = { critical: 'Critical', moderate: 'Moderate / Watch', safe: 'Safe / Recently Confirmed' };
     host.innerHTML = rows.length ? rows.map(row => {
-      const item = row.item, latest = row.latest;
-      const qty = row.qty === null ? 'No dated observation' : 'Observed: ' + row.qty + ' ' + (item.unit || '');
-      const stamp = latest?.observed_at ? ' · ' + relativeTime(latest.observed_at) : ' · No physical count';
-      return '<div class="busho-signal-row" data-signal-tier="' + row.tier + '"><div class="busho-signal-copy"><strong>' + esc(item.name) + '</strong><small>' + esc(item.item_code || 'Facility item') + ' · ' + esc(qty + stamp) + '</small></div><span class="busho-signal-pill busho-signal-' + row.tier + '">' + badge[row.tier] + '</span><button type="button" class="text-action" data-prefill-signal="' + esc(item.id) + '">Pre-fill request →</button></div>';
+      const item = row.item, observation = row.latestObservation, receipt = row.latestReceipt;
+      const quantityText = observation ? 'Observed: ' + row.observedQuantity + ' ' + (item.unit || '') + ' · ' + root.BUSHO_WORKER_STOCK_SIGNALS.relativeTime(observation.observed_at) : 'No dated physical observation · Unverified';
+      const receiptText = receipt ? ' · Receipt recorded: ' + receipt.quantity + ' ' + (item.unit || '') + ' · ' + root.BUSHO_WORKER_STOCK_SIGNALS.relativeTime(receipt.at) : '';
+      const referenceText = row.referenceOnly ? 'Synthetic demo reference only · no physical observation recorded' : (row.sourceReference || 'Facility item');
+      return '<div class="busho-signal-row" data-signal-tier="' + row.tier + '"><div class="busho-signal-copy"><strong>' + esc(item.name) + '</strong><small>' + esc(row.strengthForm || 'Strength/form not recorded') + ' · ' + esc(quantityText + receiptText) + '</small><small>' + esc(referenceText) + '</small></div><span class="busho-signal-pill busho-signal-' + row.tier + '">' + badge[row.tier] + '</span><button type="button" class="text-action" data-prefill-signal="' + esc(item.id) + '" aria-label="Pre-fill request for ' + esc(item.name) + '">Pre-fill request →</button></div>';
     }).join('') : '<p class="empty-state">No ' + (signalFilter === 'all' ? '' : signalFilter + ' ') + 'stock signals are available for this assigned SHC.</p>';
     page.querySelectorAll('[data-signal-filter]')?.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.signalFilter === signalFilter)));
   }
@@ -123,10 +102,10 @@
     const item = row.item, latest = row.latest;
     const set = (selector, value) => { const input = $(selector); if (input) input.value = value ?? ''; };
     set('#stockout-medicine', item.name);
-    set('#stockout-strength-form', item.strength_form || item.medicine_strength_form || 'Refer to pack / paper register');
-    set('#stockout-source-ref', item.item_code || '');
+    set('#stockout-strength-form', row.strengthForm || item.strength_form || item.medicine_strength_form || '');
+    set('#stockout-source-ref', row.sourceReference || item.item_code || '');
     set('#stockout-unit', item.unit || '');
-    set('#stockout-observed', row.qty === null ? '' : String(row.qty));
+    set('#stockout-observed', row.observedQuantity === null ? '' : String(row.observedQuantity));
     const form = $('#stockout-create-form');
     form?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     $('#stockout-medicine')?.focus({ preventScroll: true });
@@ -134,11 +113,17 @@
   function renderCases() {
     const node = $('#stockout-case-list');
     if (!node) return;
-    if (!cases.length) {
-      node.innerHTML = '<div class="empty-state">No stockout requests have been recorded for this account.</div>';
+    const visibleCases = cases.filter(row => {
+      if (caseFilter === 'open') return !['closed','cancelled','received_at_shc'].includes(row.status);
+      if (caseFilter === 'awaiting') return ['phc_handover_recorded','collected_by_shc','partially_received_at_shc','discrepancy_recorded','no_receipt_recorded'].includes(row.status);
+      if (caseFilter === 'completed') return ['received_at_shc','closed'].includes(row.status);
+      return true;
+    });
+    if (!visibleCases.length) {
+      node.innerHTML = '<div class="empty-state">' + (caseFilter === 'all' ? 'No stockout requests have been recorded for this account.' : 'No stockout requests match this facility activity filter.') + '</div>';
       return;
     }
-    node.innerHTML = cases.map(row => {
+    node.innerHTML = visibleCases.map(row => {
       const events = Array.isArray(row.stockout_case_events) ? [...row.stockout_case_events].sort((a,b) => new Date(a.created_at)-new Date(b.created_at)) : [];
       const timeline = events.length ? '<ol class="stockout-timeline">' + events.map(event =>
         '<li><strong>' + esc(event.status_from && event.status_to ? (labels[event.status_from] || event.status_from) + ' → ' + (labels[event.status_to] || event.status_to) : ({worker_submitted_to_phc:'Submitted to PHC',phc_acknowledged:'Acknowledged by PHC',phc_review_started:'PHC review started',phc_clarification_requested:'Clarification requested',phc_accepted_for_action:'Accepted for PHC action',phc_marked_unavailable:'PHC marked unavailable',official_indent_reference_recorded:'Official indent reference recorded',upstream_supply_receipt_recorded:'Upstream supply received at PHC',phc_handover_recorded:'PHC-to-SHC handover recorded',shc_collection_recorded:'SHC collection recorded',shc_partial_receipt_recorded:'Partial SHC receipt recorded',shc_discrepancy_recorded:'SHC discrepancy recorded',shc_receipt_completed:'SHC receipt completed',case_closed:'Case closed'}[event.action] || 'Workflow update')) + '</strong><small>' + esc(event.actor_role || 'Authorised user') + ' · ' +
@@ -170,6 +155,7 @@
       inventory = Array.isArray(nextInventory) ? nextInventory : [];
       root.document.dispatchEvent(new CustomEvent('busho:worker-stockout-count',{detail:{activeCount:cases.filter(row=>!['closed','cancelled','received_at_shc'].includes(row.status)).length}}));
       root.document.dispatchEvent(new CustomEvent('busho:worker-facility-context',{detail:{facility:nextContext.worker?.facilities||{},parent:nextContext.phc||{},worker:nextContext.worker||{},link:nextContext.link||null}}));
+      root.document.dispatchEvent(new CustomEvent('busho:stockout-updated',{detail:{role:'worker'}}));
       renderContext();
       renderCases();
       renderSignals();
@@ -244,6 +230,10 @@
     });
   });
   $('#stockout-refresh')?.addEventListener('click', () => refresh());
+  document.addEventListener('busho:worker-stockout-filter', event => {
+    caseFilter = ['open','awaiting','completed'].includes(event.detail?.status) ? event.detail.status : 'all';
+    renderCases();
+  });
   page.addEventListener('click', event => {
     const filter = event.target.closest('[data-signal-filter]');
     if (filter) { signalFilter = filter.dataset.signalFilter; renderSignals(); return; }

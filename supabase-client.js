@@ -621,7 +621,7 @@
       await requireActiveProfile(['worker']);
       const worker = await getMyWorker();
       if (!worker?.facility_id) throw new Error('No assigned SHC facility is available for stock evidence.');
-      return restRequest('inventory_items?facility_id=eq.' + encodeURIComponent(worker.facility_id) + '&is_active=eq.true&select=id,facility_id,item_code,name,unit,inventory_snapshots(id,quantity,observed_at,source)&order=name.asc');
+      return restRequest('inventory_items?facility_id=eq.' + encodeURIComponent(worker.facility_id) + '&is_active=eq.true&select=id,facility_id,item_code,name,unit,watch_threshold,inventory_snapshots(id,quantity,observed_at,source,data_mode)&order=name.asc');
     }
 
     async function createStockObservation(input) {
