@@ -85,10 +85,36 @@
     if (!client || busy) return;
     busy = true; error = ''; notice = ''; render();
     try {
-      const result = await client.listMyReplenishments();
+      const [result, assignmentsResult, linksResult] = await Promise.all([
+        client.listMyReplenishments(),
+        typeof client.listMyFacilityAssignments==='function'
+          ? client.listMyFacilityAssignments().then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
+          : Promise.resolve({status:'fulfilled',value:[]}),
+        typeof client.listVerifiedFacilityLinks==='function'
+          ? client.listVerifiedFacilityLinks().then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
+          : Promise.resolve({status:'fulfilled',value:[]})
+      ]);
+      const assignments=assignmentsResult.status==='fulfilled'?assignmentsResult.value:[];
+      const links=linksResult.status==='fulfilled'?linksResult.value:[];
       rows = Array.isArray(result) ? result : [];
-      const assignedFacility = rows.find(row => row.facilities?.name)?.facilities;
-      if (assignedFacility?.name && typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent('busho:storekeeper-facility-context',{detail:{facilityName:assignedFacility.name,district:assignedFacility.district||''}}));
+      const phcAssignments=(Array.isArray(assignments)?assignments:[])
+        .filter(row=>row.assignment_role==='storekeeper'&&row.facilities?.facility_type==='phc');
+      const uniquePHCs=[...new Map(phcAssignments.map(row=>[row.facility_id,row.facilities])).values()];
+      if(typeof CustomEvent==='function'){
+        if(uniquePHCs.length===1){
+          const phc=uniquePHCs[0];
+          const children=[...new Map((Array.isArray(links)?links:[])
+            .filter(link=>link.phc_facility_id===phc.id&&link.relationship_type==='shc_reports_to_phc'&&link.verification_status==='verified')
+            .map(link=>[link.shc_facility_id,link.shc?.name]).filter(([,name])=>Boolean(name))).values()];
+          document.dispatchEvent(new CustomEvent('busho:storekeeper-facility-context',{detail:{
+            facility:{id:phc.id,name:phc.name,district:phc.district,facility_type:'phc'},linkedSHCs:children
+          }}));
+        }else{
+          document.dispatchEvent(new CustomEvent('busho:storekeeper-facility-context',{detail:{
+            facility:{name:'PHC assignment not resolved',facility_type:'unresolved'},linkedSHCs:[]
+          }}));
+        }
+      }
       refreshRequired = false;
     } catch (cause) {
       error = cause?.message || 'Unable to load replenishment requests.';

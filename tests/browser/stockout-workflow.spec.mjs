@@ -18,6 +18,110 @@ test.beforeEach(async({page})=>{
  await page.route('**/supabase-client.js*',route=>route.fulfill({status:200,contentType:'text/javascript',body:testClientSource}));
  await page.route('https://**.supabase.co/**',route=>route.abort('blockedbyclient'));
 });
+
+async function installReviewInteractionProbe(page){
+ const network=[];
+ page.on('request',request=>{
+  try{
+   const url=new URL(request.url());
+   if(url.pathname.endsWith('/rest/v1/stockout_cases')){
+    network.push({phase:'request',method:request.method(),path:url.pathname});
+   }
+  }catch{}
+ });
+ page.on('response',response=>{
+  try{
+   const url=new URL(response.url());
+   if(url.pathname.endsWith('/rest/v1/stockout_cases')){
+    network.push({phase:'response',method:response.request().method(),path:url.pathname,status:response.status()});
+   }
+  }catch{}
+ });
+ await page.evaluate(()=>{
+  const form=document.querySelector('.stockout-supervisor-case .phc-stockout-review-form');
+  const button=form?.querySelector('button[type="submit"]');
+  const card=form?.closest('.stockout-supervisor-case');
+  const main=document.querySelector('main[data-portal-role="supervisor"]');
+  if(!form||!button||!card||!main)throw new Error('Could not install the PHC review interaction probe.');
+  const describe=node=>{
+   if(node===window)return 'window';
+   if(node===document)return 'document';
+   if(node instanceof Element){
+    const classes=Array.from(node.classList||[]).slice(0,3).map(name=>'.'+name).join('');
+    return node.tagName.toLowerCase()+(node.id?'#'+node.id:'')+classes;
+   }
+   return node?.nodeName||String(node);
+  };
+  const records=[];
+  const nodes=[[window,'window'],[document,'document'],[main,'main'],[card,'card'],[form,'form'],[button,'button']];
+  const eventTypes=['pointerdown','pointerup','mousedown','mouseup','click','submit'];
+  const record=(listener,event)=>{
+   const x=Number.isFinite(event.clientX)?event.clientX:null;
+   const y=Number.isFinite(event.clientY)?event.clientY:null;
+   let elementAtPoint=null;
+   let hitStack=[];
+   if(x!==null&&y!==null){
+    elementAtPoint=describe(document.elementFromPoint(x,y));
+    hitStack=document.elementsFromPoint(x,y).slice(0,5).map(describe);
+   }
+   let buttonHasPointerCapture=null;
+   try{
+    if(event.pointerId!==undefined)buttonHasPointerCapture=button.hasPointerCapture(event.pointerId);
+   }catch{}
+   records.push({
+    listener,
+    type:event.type,
+    target:describe(event.target),
+    targetHTML:event.target instanceof Element?event.target.outerHTML.slice(0,240):null,
+    currentTarget:describe(event.currentTarget),
+    isTrusted:event.isTrusted,
+    defaultPrevented:event.defaultPrevented,
+    cancelBubble:event.cancelBubble,
+    clientX:x,
+    clientY:y,
+    elementAtPoint,
+    hitStack,
+    pointerId:event.pointerId??null,
+    pointerType:event.pointerType??null,
+    buttonHasPointerCapture,
+    composedPath:(typeof event.composedPath==='function'?event.composedPath():[]).map(describe)
+   });
+  };
+  for(const [node,name] of nodes){
+   for(const type of eventTypes){
+    node.addEventListener(type,event=>record(name+'-capture',event),true);
+    node.addEventListener(type,event=>record(name+'-bubble',event),false);
+   }
+  }
+  const rect=button.getBoundingClientRect();
+  window.__BUSHO_STOCKOUT_REVIEW_PROBE={
+   records,
+   initial:{
+    formValid:form.checkValidity(),
+    button:{type:button.type,disabled:button.disabled,pointerEvents:getComputedStyle(button).pointerEvents},
+    buttonRect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height},
+    hitStackAtButtonCenter:document.elementsFromPoint(rect.x+rect.width/2,rect.y+rect.height/2).slice(0,5).map(describe)
+   }
+  };
+ });
+ return network;
+}
+async function readReviewInteractionProbe(page,network){
+ return page.evaluate(()=>{
+  const probe=window.__BUSHO_STOCKOUT_REVIEW_PROBE;
+  if(!probe)return null;
+  const form=document.querySelector('.stockout-supervisor-case .phc-stockout-review-form');
+  const button=form?.querySelector('button[type="submit"]');
+  const rect=button?.getBoundingClientRect();
+  return {
+   ...probe.initial,
+   formStillValid:form?.checkValidity()??null,
+   currentButtonRect:rect?{x:rect.x,y:rect.y,width:rect.width,height:rect.height}:null,
+   records:probe.records
+  };
+ }).then(probe=>({ ...probe,network }));
+}
+
 function localDateTime(){const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16);}
 function trackHostedRequests(page){const requests=[];page.on('request',request=>{try{const u=new URL(request.url());if(u.protocol==='https:'&&u.hostname.endsWith('.supabase.co'))requests.push(request.method()+' '+u.hostname+u.pathname);}catch{}});return requests;}
 async function login(page,portal,label){await page.goto(portal);await expect(page.locator('#portal-login-form')).toBeVisible();await page.locator('#portal-username').fill(account(label).email);await page.locator('#portal-password').fill(credentials.password);await page.locator('#portal-login-form button[type="submit"]').click();await expect(page.locator('#portal-app')).toBeVisible({timeout:20000});}
@@ -50,7 +154,17 @@ test('SHC worker, PHC reviewer and storekeeper complete direct issue, discrepanc
  for(const status of ['acknowledged_by_phc','under_phc_review','accepted_for_phc_action']){
   const form=supervisorCard.locator('form.phc-stockout-review-form');
   await form.locator('[name="status"]').selectOption(status);
-  await form.locator('button[type="submit"]').click();
+  if(status==='acknowledged_by_phc'){
+   const network=await installReviewInteractionProbe(page);
+   try{
+    await form.locator('button[type="submit"]').click({timeout:15000});
+   }finally{
+    await page.waitForTimeout(1000);
+    console.log('[BUSHO PHC REVIEW POINTER/MOUSE PROBE] '+JSON.stringify(await readReviewInteractionProbe(page,network)));
+   }
+  }else{
+   await form.locator('button[type="submit"]').click();
+  }
   await expect(supervisorCard).toContainText(status==='acknowledged_by_phc'?'Acknowledged by PHC':status==='under_phc_review'?'Under PHC review':'Accepted for PHC action');
   supervisorCard=page.locator('.stockout-supervisor-case').filter({hasText:medicine});
  }

@@ -1,6 +1,20 @@
 -- Runs only against the disposable PostgreSQL 17 CI service.
 -- Uses synthetic identities, aggregate-only reports and fake external references.
 
+-- Test-only, session-local SECURITY DEFINER lookup. A PHC-only actor must be
+-- able to attempt a request against a report hidden by RLS; using this helper
+-- supplies only the fixture UUID and leaves production APIs/RLS unchanged.
+create function pg_temp.busho_test_report_id(p_original_text text)
+returns uuid
+language sql
+security definer
+set search_path = ''
+as $busho_test$
+  select r.id from public.reports r
+  where r.original_text = p_original_text
+  limit 1
+$busho_test$;
+
 insert into auth.users (id, raw_user_meta_data) values
   ('11111111-1111-4111-8111-111111111111', '{"full_name":"Synthetic Worker A"}'),
   ('22222222-2222-4222-8222-222222222222', '{"full_name":"Synthetic Worker B"}'),
@@ -1094,3 +1108,238 @@ begin
   if v_count <> 1 then raise exception 'Facility batch completion did not create an audit event'; end if;
 end $facility_registry_promotion_check$;
 commit;
+
+
+-- Verified parent-PHC recommendation path.
+-- These synthetic users are assigned directly to the PHC, not the SHC.
+-- This isolates the verified-link policies from the existing block-scoped users.
+insert into auth.users (id, raw_user_meta_data) values
+  ('88888888-8888-4888-8888-888888888889', '{"full_name":"Synthetic PHC Supervisor C"}'),
+  ('99999999-9999-4999-8999-999999999998', '{"full_name":"Synthetic PHC Storekeeper C"}');
+
+update public.profiles
+set role = case id
+  when '88888888-8888-4888-8888-888888888889' then 'supervisor'
+  when '99999999-9999-4999-8999-999999999998' then 'storekeeper'
+end,
+status = 'active'
+where id in (
+  '88888888-8888-4888-8888-888888888889',
+  '99999999-9999-4999-8999-999999999998'
+);
+
+insert into public.facilities
+  (id, name, district, state, state_lgd_code, district_lgd_code, block_lgd_code,
+   facility_type, verification_status, is_synthetic)
+values
+  ('f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0', 'Synthetic PHC Balod Parent C', 'Balod', 'Chhattisgarh',
+   '22', '646', '3629', 'phc', 'verified', true);
+
+insert into public.user_facility_assignments (user_id, facility_id, assignment_role)
+values
+  ('88888888-8888-4888-8888-888888888889', 'f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0', 'supervisor'),
+  ('99999999-9999-4999-8999-999999999998', 'f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0', 'storekeeper');
+
+insert into public.facility_service_links
+  (shc_facility_id, phc_facility_id, relationship_type, verification_status,
+   source_authority, source_reference, effective_from, verified_by_user_id,
+   verified_at, data_mode)
+values
+  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+   'f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0', 'shc_reports_to_phc', 'verified',
+   'Synthetic CI service-link fixture', 'CI-LINK-BALOD-PHC-C',
+   current_date, '66666666-6666-4666-8666-666666666666',
+   now(), 'synthetic_demo');
+
+insert into public.inventory_items
+  (id, facility_id, item_code, name, unit, is_active, medicine_catalogue_entry_id)
+select
+  '20000000-0000-4000-8000-000000000003',
+  'f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0',
+  'DEMO-AML-001',
+  'Amlodipine 5 mg tablet',
+  'tablets',
+  true,
+  entry.id
+from public.medicine_catalogue_entries entry
+join public.medicine_catalogue_releases release on release.id = entry.release_id
+where release.catalogue_code = 'CG-EDL'
+  and release.version_label = '2025-source-text-unreviewed'
+  and entry.source_item_number = 77
+  and entry.source_annexure = 'phc_phc_aam_uphc';
+
+do $parent_phc_fixture_check$
+declare v_count integer;
+begin
+  select count(*) into v_count from public.inventory_items
+  where id = '20000000-0000-4000-8000-000000000003'
+    and facility_id = 'f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0'
+    and item_code = 'DEMO-AML-001'
+    and is_active;
+  if v_count <> 1 then
+    raise exception 'Synthetic PHC Amlodipine evidence fixture was not linked to the PHC';
+  end if;
+
+  select count(*) into v_count from public.medicine_catalogue_releases
+  where catalogue_code = 'CG-EDL'
+    and version_label = '2025-source-text-unreviewed'
+    and status = 'reference_only';
+  if v_count <> 1 then
+    raise exception 'Chhattisgarh EDL reference release missing or not reference-only';
+  end if;
+
+  select count(*) into v_count from public.medicine_catalogue_entries entry
+  join public.medicine_catalogue_releases release on release.id = entry.release_id
+  where release.version_label = '2025-source-text-unreviewed'
+    and entry.source_annexure = 'phc_phc_aam_uphc'
+    and entry.source_item_number in (77,82)
+    and entry.parsing_status = 'parsed_needs_review';
+  if v_count <> 2 then
+    raise exception 'Expected two PHC hypertension source entries awaiting review, got %', v_count;
+  end if;
+end $parent_phc_fixture_check$;
+
+-- A PHC-only supervisor can see its linked SHC child and its non-draft report,
+-- but cannot see unrelated SHC facilities/reports.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '88888888-8888-4888-8888-888888888889', true);
+do $parent_phc_supervisor_scope$
+declare v_count integer;
+begin
+  select count(*) into v_count from public.facilities
+  where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  if v_count <> 1 then
+    raise exception 'PHC supervisor cannot resolve the verified linked SHC child facility';
+  end if;
+
+  select count(*) into v_count from public.facilities
+  where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  if v_count <> 0 then
+    raise exception 'PHC supervisor received access to an unrelated SHC facility';
+  end if;
+
+  select count(*) into v_count from public.reports
+  where original_text = 'worker_report_created synthetic second facility'
+    and status = 'supervisor_verified';
+  if v_count <> 1 then
+    raise exception 'PHC supervisor cannot read its verified linked SHC report';
+  end if;
+
+  select count(*) into v_count from public.reports
+  where original_text = 'worker_report_created synthetic aggregate only';
+  if v_count <> 0 then
+    raise exception 'PHC supervisor read a report outside its verified SHC link';
+  end if;
+
+  select count(*) into v_count from public.inventory_items
+  where id = '20000000-0000-4000-8000-000000000003'
+    and facility_id = 'f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0';
+  if v_count <> 1 then
+    raise exception 'PHC supervisor cannot read its assigned PHC inventory item';
+  end if;
+
+  insert into public.replenishment_requests
+    (facility_id, inventory_item_id, requested_quantity, status, source_report_id,
+     on_hand_quantity, unit, note, data_mode, submission_key)
+  select
+    'f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0',
+    '20000000-0000-4000-8000-000000000003',
+    200,
+    'recommended_to_facility_store',
+    r.id,
+    0,
+    'tablets',
+    'Synthetic linked-SHC to PHC Amlodipine recommendation',
+    'synthetic_demo',
+    '88888888-8888-4888-8888-888888888890'
+  from public.reports r
+  where r.original_text = 'worker_report_created synthetic second facility'
+    and r.status = 'supervisor_verified';
+
+  update public.replenishment_requests
+  set status = 'supervisor_approved'
+  where note = 'Synthetic linked-SHC to PHC Amlodipine recommendation';
+
+  select count(*) into v_count from public.replenishment_requests
+  where note = 'Synthetic linked-SHC to PHC Amlodipine recommendation'
+    and facility_id = 'f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0'
+    and inventory_item_id = '20000000-0000-4000-8000-000000000003'
+    and source_report_id = (
+      select id from public.reports
+      where original_text = 'worker_report_created synthetic second facility'
+    )
+    and status = 'supervisor_approved'
+    and requested_quantity = 200;
+  if v_count <> 1 then
+    raise exception 'Verified SHC report could not generate its PHC-inventory recommendation';
+  end if;
+
+  -- Unrelated SHC and cross-mode submissions must fail closed.
+  begin
+    insert into public.replenishment_requests
+      (facility_id, inventory_item_id, requested_quantity, status, source_report_id,
+       on_hand_quantity, unit, note, data_mode)
+    values
+      ('f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0',
+       '20000000-0000-4000-8000-000000000003',
+       10, 'draft', pg_temp.busho_test_report_id('worker_report_created synthetic aggregate only'),
+       0, 'tablets', 'Invalid unrelated SHC report', 'synthetic_demo');
+    raise exception 'PHC supervisor used an unrelated SHC report for its PHC recommendation';
+  exception when others then
+    if sqlerrm = 'PHC supervisor used an unrelated SHC report for its PHC recommendation' then raise; end if;
+  end;
+
+  begin
+    insert into public.replenishment_requests
+      (facility_id, inventory_item_id, requested_quantity, status, source_report_id,
+       on_hand_quantity, unit, note, data_mode)
+    select 'f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0', '20000000-0000-4000-8000-000000000003', 10,
+           'draft', r.id, 0, 'tablets', 'Invalid cross-mode SHC recommendation', 'operational'
+    from public.reports r
+    where r.original_text = 'worker_report_created synthetic second facility';
+    raise exception 'PHC supervisor created a cross-mode linked recommendation';
+  exception when others then
+    if sqlerrm = 'PHC supervisor created a cross-mode linked recommendation' then raise; end if;
+  end;
+
+  select count(*) into v_count from public.replenishment_requests
+  where note in ('Invalid unrelated SHC report','Invalid cross-mode SHC recommendation');
+  if v_count <> 0 then
+    raise exception 'A rejected parent-PHC recommendation was persisted';
+  end if;
+end $parent_phc_supervisor_scope$;
+commit;
+
+-- A PHC-only storekeeper can resolve its verified SHC child and read the two
+-- reference-only EDL entries without gaining access to an unrelated SHC.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '99999999-9999-4999-8999-999999999998', true);
+do $parent_phc_storekeeper_scope$
+declare v_count integer;
+begin
+  select count(*) into v_count from public.facilities
+  where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  if v_count <> 1 then
+    raise exception 'PHC storekeeper cannot see its verified linked SHC child';
+  end if;
+
+  select count(*) into v_count from public.facilities
+  where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  if v_count <> 0 then
+    raise exception 'PHC storekeeper can see an unrelated SHC facility';
+  end if;
+
+  select count(*) into v_count from public.medicine_catalogue_entries entry
+  join public.medicine_catalogue_releases release on release.id = entry.release_id
+  where release.version_label = '2025-source-text-unreviewed'
+    and entry.source_item_number in (77,82)
+    and entry.parsing_status = 'parsed_needs_review';
+  if v_count <> 2 then
+    raise exception 'Storekeeper cannot read the two unapproved PHC hypertension reference entries';
+  end if;
+end $parent_phc_storekeeper_scope$;
+commit;
+
+select 'BUSHO verified parent-PHC recommendation contract passed' as result;

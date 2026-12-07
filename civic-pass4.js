@@ -8,7 +8,7 @@
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const label={worker:'SHC Health Worker',supervisor:'PHC Reviewer',storekeeper:'PHC Stock Custodian'};
   const tagline='Frontline SHC–PHC Medicine Stockout & Replenishment Layer';
-  let profile=null,facility={name:'',lgd:'',parent:''},confirmingSignOut=false,menuReturnFocus=null,sopReturnFocus=null;
+  let profile=null,facility={name:'',lgd:'',parent:'',children:[],type:'unresolved'},lastSuccessfulReadAt=null,confirmingSignOut=false,menuReturnFocus=null,sopReturnFocus=null;
   const read=(k,d)=>{try{return localStorage.getItem(k)||d}catch{return d}};
   const write=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
   const logoSvg=(size=38)=>'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="'+size+'" height="'+size+'" aria-hidden="true" focusable="false"><rect x="2" y="2" width="36" height="36" rx="9" fill="#0B3D6B"/><path d="M20 5.5L31.5 9.8V19.8C31.5 26.8 26.6 32.2 20 34.5C13.4 32.2 8.5 26.8 8.5 19.8V9.8L20 5.5Z" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="1.3"/><rect x="17.75" y="10.5" width="4.5" height="13" rx="1.25" fill="#FFFFFF"/><rect x="13.5" y="14.75" width="13" height="4.5" rx="1.25" fill="#FFFFFF"/><circle cx="20" cy="17" r="1.6" fill="#F59E0B"/><path d="M14 28.2L20 24.5L26 28.2" fill="none" stroke="#2DD4BF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -61,18 +61,45 @@
   }
   function facilityFrom(p){
     const f=p?.facility||p?.assigned_facility||{};
+    if(role==='supervisor'||role==='storekeeper'){
+      const isPHC=f.facility_type==='phc'||p?.facility_type==='phc';
+      return {
+        name:isPHC?(f.name||p?.assigned_facility_name||'PHC assignment not resolved'):'PHC assignment not resolved',
+        lgd:isPHC?(f.lgd_code||f.block_lgd_code||p?.block_lgd_code||'Not assigned'):'Not assigned',
+        parent:'Linked SHCs are resolved from verified facility links',
+        children:[],type:isPHC?'phc':'unresolved'
+      };
+    }
     return {
       name:p?.facility_name||p?.assigned_facility_name||f.name||facility.name||'Not assigned',
       lgd:p?.facility_lgd_code||p?.block_lgd_code||p?.lgd_code||p?.lgdCode||f.lgd_code||f.block_lgd_code||f.lgd||facility.lgd||'Not assigned',
-      parent:p?.parent_phc_name||p?.parent_facility_name||p?.parent_phc?.name||p?.parent?.name||facility.parent||(role==='storekeeper'?'Not applicable — PHC workspace':'Not assigned')
+      parent:p?.parent_phc_name||p?.parent_facility_name||p?.parent_phc?.name||p?.parent?.name||facility.parent||'Not assigned',
+      children:[],type:f.facility_type||p?.facility_type||'shc'
     };
   }
   function updateFacility(d){
     const f=d?.facility||d||{},p=d?.parent||{};
-    if(f.name)facility.name=f.name;
-    if(f.lgd_code||f.block_lgd_code||f.lgd||f.lgdCode)facility.lgd=f.lgd_code||f.block_lgd_code||f.lgd||f.lgdCode;
-    if(p.name||d?.parent_phc_name)facility.parent=p.name||d.parent_phc_name;
-    if(profile){const from=facilityFrom(profile);if(from.name!=='Not assigned')facility.name=from.name;if(from.lgd!=='Not assigned')facility.lgd=from.lgd;if(from.parent!=='Not assigned')facility.parent=from.parent;}
+    if(role==='supervisor'||role==='storekeeper'){
+      if(f.facility_type==='phc'&&f.name&&f.name!=='PHC assignment not resolved'){
+        facility.name=f.name;
+        facility.type='phc';
+        facility.lgd=f.block_lgd_code||f.lgd_code||f.lgd||'Not assigned';
+        facility.children=Array.isArray(d?.linkedSHCs)?[...new Set(d.linkedSHCs.filter(name=>typeof name==='string'&&name.trim()).map(name=>name.trim()))]:[];
+        facility.parent=facility.children.length?facility.children.join(', '):'No verified SHC child link resolved';
+      }else{
+        facility.name='PHC assignment not resolved';
+        facility.type='unresolved';
+        facility.lgd='Not assigned';
+        facility.children=[];
+        facility.parent='No current verified PHC assignment resolved';
+      }
+    }else{
+      if(f.name)facility.name=f.name;
+      if(f.lgd_code||f.block_lgd_code||f.lgd||f.lgdCode)facility.lgd=f.lgd_code||f.block_lgd_code||f.lgd||f.lgdCode;
+      if(p.name||d?.parent_phc_name)facility.parent=p.name||d.parent_phc_name;
+      facility.type=f.facility_type||facility.type||'shc';
+      if(profile){const from=facilityFrom(profile);if(from.name!=='Not assigned')facility.name=from.name;if(from.lgd!=='Not assigned')facility.lgd=from.lgd;if(from.parent!=='Not assigned')facility.parent=from.parent;}
+    }
     syncAccount();
   }
   function cadre(){
@@ -85,7 +112,10 @@
     return ['district_admin','state_admin'].includes(profile?.role)?'DS':'PR';
   }
   function connectionLabel(){
-    return navigator.onLine?'Online · Sync status not verified':'Offline · Manual register mode';
+    if(!navigator.onLine)return 'Offline · Manual register mode';
+    if(!lastSuccessfulReadAt)return 'Online · Waiting for first data read';
+    const time=new Date(lastSuccessfulReadAt);
+    return Number.isNaN(time.getTime())?'Online · Data read confirmed':'Online · Synced '+time.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
   }
   function accountPanel(){
     const wrap=$('.profile-menu-wrap'),trigger=$('#profile-trigger'),panel=$('#profile-dropdown');
@@ -118,12 +148,17 @@
     if(f)f.textContent=facility.name||'Facility not assigned';
     const set=(s,v)=>{const x=$(s,panel);if(x)x.textContent=v};
     set('[data-busho-name]',profile?.display_name||'Signed-in user');set('[data-busho-cadre]',cadre());set('[data-busho-facility]',facility.name||'Not assigned');set('[data-busho-lgd]',facility.lgd||'Not assigned');set('[data-busho-parent]',facility.parent||'Not assigned');set('[data-busho-connection]','● '+connectionLabel());
-    const sc=$('#storekeeper-facility-context');if(sc)sc.textContent=facility.name;
-    const ctx=$('#civic-facility-context');if(ctx)ctx.textContent=facility.name;
+    const parentLabel=$('[data-busho-parent]',panel)?.closest('div')?.querySelector('dt');
+    if(parentLabel)parentLabel.textContent=(role==='supervisor'||role==='storekeeper')?'Linked SHC child facilities':'Parent PHC';
+    const contextText=(role==='supervisor'||role==='storekeeper')
+      ?'Assigned PHC: '+(facility.name||'PHC assignment not resolved')+(facility.children?.length?' · Linked SHCs: '+facility.children.join(', '):'')
+      :facility.name;
+    const sc=$('#storekeeper-facility-context');if(sc)sc.textContent=contextText;
+    const ctx=$('#civic-facility-context');if(ctx)ctx.textContent=contextText;
     const bar=$('.civic-facility-strip strong');if(bar&&facility.name&&facility.name!=='Not assigned')bar.textContent=facility.name;
     const sidebar=$('#storekeeper-sidebar-name');if(sidebar)sidebar.textContent=profile?.display_name||'Signed-in storekeeper';
-    const a=$('#storekeeper-account-facility');if(a)a.textContent=facility.name;
-    const d=$('#storekeeper-dropdown-facility');if(d)d.textContent=facility.name;
+    const a=$('#storekeeper-account-facility');if(a)a.textContent=contextText;
+    const d=$('#storekeeper-dropdown-facility');if(d)d.textContent=contextText;
   }
   function ensureSignoutDialog(){
     let dialog=$('#busho-signout-overlay');if(dialog)return dialog;
@@ -218,7 +253,7 @@
     const header=$('.lp-header');
     if(header&&!$('#busho-notices')){
       const bar=document.createElement('section');bar.id='busho-notices';bar.className='busho-notice-bar';bar.setAttribute('aria-label','Notices and operational updates');
-      bar.innerHTML='<strong class="busho-notice-label"><i></i> NOTICES & UPDATES</strong><div class="busho-ticker-viewport"><div class="busho-ticker-track" id="busho-ticker-track"></div></div><div class="busho-ticker-controls"><button type="button" data-ticker="pause" aria-pressed="false">Pause</button><button type="button" data-ticker="prev">Prev</button><button type="button" data-ticker="next">Next</button><button type="button" data-ticker="all">View all</button></div>';
+      bar.innerHTML='<strong class="busho-notice-label"><i></i> NOTICES & UPDATES</strong><div class="busho-ticker-viewport"><div class="busho-ticker-track" id="busho-ticker-track" aria-live="polite" aria-atomic="true"></div></div><div class="busho-ticker-controls"><button type="button" data-ticker="pause" aria-pressed="false">Pause</button><button type="button" data-ticker="prev">Prev</button><button type="button" data-ticker="next">Next</button><button type="button" data-ticker="all">View all</button></div>';
       header.after(bar);
     }
     const notices=[
@@ -227,14 +262,34 @@
       ['Governance','Official facility paper registers and DPDMIS/CGMSC remain the sole authoritative stock ledgers; BUSHO records coordination evidence only.'],
       ['Field Readiness','Offline-safe workflow: Record physical handover references in registers when SHC connectivity drops and reconcile once back online.']
     ];
-    let current=0,paused=false;
+    let current=0,paused=false,hoverPaused=false;
     const viewport=$('.busho-ticker-viewport'),track=$('#busho-ticker-track');
-    if(viewport){viewport.tabIndex=0;viewport.setAttribute('role','region');viewport.setAttribute('aria-label','Scrolling notices; focus here to pause the ticker');}
-    const renderNotice=()=>{if(!track)return;track.innerHTML='<div class="busho-ticker-item"><b>['+esc(notices[current][0])+']</b> '+esc(notices[current][1])+'</div>';};
-    if(track&&!track.dataset.ready){track.dataset.ready='1';renderNotice();}
+    if(viewport){viewport.tabIndex=0;viewport.setAttribute('role','region');viewport.setAttribute('aria-label','Current operational notice; use controls to navigate updates');}
+    const renderNotice=(animate=false)=>{
+      if(!track)return;
+      if(animate)track.classList.add('is-transitioning');
+      track.innerHTML='<div class="busho-ticker-item"><span class="busho-notice-category">'+esc(notices[current][0])+'</span><span class="busho-notice-copy">'+esc(notices[current][1])+'</span></div>';
+      if(animate)window.setTimeout(()=>track.classList.remove('is-transitioning'),260);
+    };
+    const advance=direction=>{current=(current+direction+notices.length)%notices.length;renderNotice(true);};
+    if(track&&!track.dataset.ready){track.dataset.ready='1';renderNotice(false);}
     const controls=$('.busho-ticker-controls');
-    if(controls&&!controls.dataset.ready){controls.dataset.ready='1';controls.addEventListener('click',e=>{const b=e.target.closest('[data-ticker]');if(!b)return;const action=b.dataset.ticker;if(action==='pause'){paused=!paused;track?.classList.toggle('is-paused',paused);b.textContent=paused?'Play':'Pause';b.setAttribute('aria-pressed',String(paused));}else if(action==='prev'||action==='next'){current=(current+(action==='next'?1:notices.length-1))%notices.length;renderNotice();}else if(action==='all')openNoticeModal(notices);});}
-    if(viewport&&!viewport.dataset.pauseBound){viewport.dataset.pauseBound='1';viewport.addEventListener('mouseenter',()=>track?.classList.add('is-hover-paused'));viewport.addEventListener('mouseleave',()=>track?.classList.remove('is-hover-paused'));viewport.addEventListener('focusin',()=>track?.classList.add('is-hover-paused'));viewport.addEventListener('focusout',()=>track?.classList.remove('is-hover-paused'));}
+    if(controls&&!controls.dataset.ready){controls.dataset.ready='1';controls.addEventListener('click',e=>{
+      const b=e.target.closest('[data-ticker]');if(!b)return;
+      const action=b.dataset.ticker;
+      if(action==='pause'){paused=!paused;track?.classList.toggle('is-paused',paused);b.textContent=paused?'Play':'Pause';b.setAttribute('aria-pressed',String(paused));}
+      else if(action==='prev')advance(-1);
+      else if(action==='next')advance(1);
+      else if(action==='all')openNoticeModal(notices);
+    });}
+    if(viewport&&!viewport.dataset.pauseBound){
+      viewport.dataset.pauseBound='1';
+      viewport.addEventListener('mouseenter',()=>{hoverPaused=true;track?.classList.add('is-hover-paused');});
+      viewport.addEventListener('mouseleave',()=>{hoverPaused=false;track?.classList.remove('is-hover-paused');});
+      viewport.addEventListener('focusin',()=>{hoverPaused=true;track?.classList.add('is-hover-paused');});
+      viewport.addEventListener('focusout',()=>{hoverPaused=false;track?.classList.remove('is-hover-paused');});
+    }
+    if(track&&!track.dataset.autoplay){track.dataset.autoplay='1';window.setInterval(()=>{if(!paused&&!hoverPaused)advance(1);},7000);}
     if(!$('#busho-field-showcase')){
       const section=document.createElement('section');section.id='busho-field-showcase';section.className='busho-field-showcase civic-section';
       section.innerHTML = `
@@ -530,8 +585,13 @@
       toast('Signed in to the '+(label[role]||'BUSHO')+' workspace.','success');
     });
     document.addEventListener('busho:worker-facility-context',e=>{updateFacility(e.detail);});
-    document.addEventListener('busho:supervisor-facility-context',e=>{if(e.detail?.facilityName)facility.name=e.detail.facilityName;syncAccount();});
-    document.addEventListener('busho:unauthenticated',()=>{profile=null;});
+    document.addEventListener('busho:supervisor-facility-context',e=>{updateFacility(e.detail);});
+    document.addEventListener('busho:storekeeper-facility-context',e=>{updateFacility(e.detail);});
+    document.addEventListener('busho:api-loaded',e=>{
+      const timestamp=Number(e.detail?.timestamp);
+      if(Number.isFinite(timestamp)&&timestamp>0){lastSuccessfulReadAt=timestamp;syncAccount();}
+    });
+    document.addEventListener('busho:unauthenticated',()=>{profile=null;lastSuccessfulReadAt=null;facility={name:'',lgd:'',parent:'',children:[],type:'unresolved'};});
     document.addEventListener('click',e=>{
       const refresh=e.target instanceof Element?e.target.closest('button,a'):null;
       if(refresh&&/^refresh(\s|$)/i.test(refresh.textContent.trim()))toast('Refreshing the current facility-scoped view…','info');
@@ -565,6 +625,8 @@
     watchLive();window.addEventListener('load',watchLive,{once:true});
     window.addEventListener('online',()=>{toast('Connection restored. Reconcile any paper-register activity before updating BUSHO.','success');syncAccount();});
     window.addEventListener('offline',()=>{toast('Offline mode: use the official paper register and reconcile when connectivity returns.','warning');syncAccount();});
+    const initialRead=window.BUSHO_SUPABASE_CLIENT?.getLastSuccessfulReadAt?.();
+    if(initialRead){lastSuccessfulReadAt=initialRead;syncAccount();}
     document.addEventListener('keydown',e=>{
       if(e.altKey&&e.key.toLowerCase()==='h'){e.preventDefault();gotoView('overview');}
       if(e.altKey&&e.key.toLowerCase()==='s'){e.preventDefault();gotoView(role==='supervisor'?'stockout-review':'stockouts');}

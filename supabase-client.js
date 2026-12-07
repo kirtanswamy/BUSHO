@@ -21,6 +21,7 @@
     const fetchImpl = config.fetch || (root && root.fetch ? root.fetch.bind(root) : null);
     const storage = config.storage || safeSessionStorage();
     const now = typeof config.now === 'function' ? config.now : () => Date.now();
+    let lastSuccessfulReadAt = null;
 
     if (!/^https:\/\//i.test(baseUrl)) throw new Error('A valid Supabase HTTPS URL is required.');
     if (!publishableKey.startsWith('sb_publishable_')) {
@@ -154,12 +155,22 @@
         ...(options.prefer ? { Prefer: options.prefer } : {}),
         ...(options.headers || {})
       };
+      const method = String(options.method || 'GET').toUpperCase();
       const response = await fetchImpl(baseUrl + '/rest/v1/' + resource, {
-        method: options.method || 'GET',
+        method,
         headers,
         ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {})
       });
-      return parseResponse(response);
+      const result = await parseResponse(response);
+      if (method === 'GET' && !/^profiles(?:\\?|$)/.test(resource)) {
+        lastSuccessfulReadAt = now();
+        if (root?.document?.dispatchEvent && typeof root.CustomEvent === 'function') {
+          root.document.dispatchEvent(new root.CustomEvent('busho:api-loaded', {
+            detail: { timestamp: lastSuccessfulReadAt }
+          }));
+        }
+      }
+      return result;
     }
 
     async function signInWithPassword(credentials) {
@@ -687,6 +698,43 @@
         'replenishment_requests?select=*,facilities(name,district),inventory_items(name,unit),replenishment_events(*),inventory_movements(*)&order=created_at.desc'
       );
     }
+    async function listMyFacilityAssignments() {
+      const session = await getValidSession();
+      const rows = await restRequest(
+        'user_facility_assignments?user_id=eq.' + encodeURIComponent(session.user.id) +
+        '&is_active=eq.true&select=id,facility_id,assignment_role,valid_from,valid_until,facilities(id,name,district,facility_type,block_lgd_code,is_synthetic)'
+      );
+      const instant = now();
+      return (Array.isArray(rows) ? rows : []).filter(row =>
+        (!row.valid_from || new Date(row.valid_from).getTime() <= instant) &&
+        (!row.valid_until || new Date(row.valid_until).getTime() > instant)
+      );
+    }
+
+    async function listVerifiedFacilityLinks() {
+      await requireActiveProfile(['supervisor','storekeeper']);
+      const rows = await restRequest(
+        'facility_service_links?select=id,shc_facility_id,phc_facility_id,relationship_type,verification_status,effective_from,effective_until,data_mode,phc:facilities!facility_service_links_phc_facility_id_fkey(id,name,district,facility_type,is_synthetic),shc:facilities!facility_service_links_shc_facility_id_fkey(id,name,district,facility_type,is_synthetic)' +
+        '&relationship_type=eq.shc_reports_to_phc&verification_status=eq.verified'
+      );
+      const today = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+      }).format(new Date(now()));
+      return (Array.isArray(rows) ? rows : []).filter(link =>
+        (!link.effective_from || link.effective_from <= today) &&
+        (!link.effective_until || link.effective_until >= today) &&
+        link.phc_facility_id && link.shc_facility_id && link.data_mode
+      );
+    }
+
+    async function listReferenceMedicineCatalogue() {
+      await requireActiveProfile(['storekeeper','supervisor']);
+      return restRequest(
+        'medicine_catalogue_releases?select=id,catalogue_code,catalogue_name,source_date,source_url,source_document_title,version_label,status,medicine_catalogue_entries(id,source_annexure,facility_level,source_item_number,source_page,therapeutic_category_source,source_description,normalized_name,dosage_form,strength_text,standard_stock_unit,parsing_status)' +
+        '&catalogue_code=eq.CG-EDL&status=eq.reference_only&order=source_date.desc'
+      );
+    }
+
 
     async function transitionReplenishmentRequest(input) {
       input = input || {};
@@ -811,6 +859,10 @@
       createStockObservation,
       createReplenishmentRequest,
       listMyReplenishments,
+      listMyFacilityAssignments,
+      listVerifiedFacilityLinks,
+      listReferenceMedicineCatalogue,
+      getLastSuccessfulReadAt: () => lastSuccessfulReadAt,
       transitionReplenishmentRequest,
       listProvisioningOptions,
       provisionUser,

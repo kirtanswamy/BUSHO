@@ -1,6 +1,6 @@
 # SHC-to-PHC stockout exception workflow
 
-Status: implemented and submitted for maintainer review in open PR #6 on `feat/shc-phc-stockout-foundation`. The Node 18/22/24 checks and PostgreSQL 17 database-contract (including the exposed-schema security audit and SHC-to-PHC RLS/workflow assertions) pass in GitHub Actions. The owner-reported local synthetic Playwright run passed 20/20 tests. These results validate the tested CI/local environments only; they do not establish hosted or production readiness.
+Status: implemented on `feature/chhattisgarh-operational-workflow`; the initial stockout foundation was merged from PR #6. The current feature-branch CI covers Node 18/22/24 and PostgreSQL 17 migration, security, RLS and workflow contracts. The local authenticated Playwright journeys remain a separate acceptance gate; a syntax error in a later local diagnostic attempt prevented that run from reaching test discovery. CI and local test results apply only to the environments that actually executed them; they do not establish hosted or production readiness.
 
 ## Product boundary
 BUSHO records an SHC stockout observation, routes it to its verified parent PHC, records PHC review and physical last-mile handover/receipt. Official registers and DVDMS/DPDMIS remain authoritative. BUSHO does not calculate authoritative stock balance, place a purchase order, approve clinical treatment or claim a government transaction occurred merely because a reference was typed.

@@ -444,7 +444,7 @@
   Object.entries(addedTranslations).forEach(([lang, values]) => Object.assign(locales[lang], values));
   Object.entries(translationOverrides).forEach(([lang, values]) => Object.assign(locales[lang], values));
   Object.keys(locales.en).forEach(key => Object.keys(locales).filter(lang => lang !== 'en').forEach(lang => { if (!locales[lang][key]) console.warn(`Missing translation: ${lang}.${key}`); }));
-  const enabledLanguages = ['en', 'hi', 'mr', 'ta', 'te', 'bn'];
+  const enabledLanguages = ['en', 'hi'];
 
   let currentLang = 'en';
   let listeners = [];
@@ -472,12 +472,26 @@
     localStorage.setItem('busho-lang', lang);
 
     const locale = locales[lang];
+    let path = String(window.location.pathname || '/');
+    while (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
+    const pageTitles = {
+      '/': ['BUSHO | Frontline SHC–PHC Medicine Stockout Coordination', 'BUSHO | SHC–PHC दवा कमी समन्वय'],
+      '/signin': ['BUSHO | Role Workspace Sign In', 'BUSHO | भूमिका कार्यक्षेत्र में साइन इन'],
+      '/worker': ['BUSHO | SHC Health Worker', 'BUSHO | SHC स्वास्थ्य कर्मी'],
+      '/supervisor': ['BUSHO | PHC Reviewer', 'BUSHO | PHC समीक्षक'],
+      '/storekeeper': ['BUSHO | PHC Stock Custodian', 'BUSHO | PHC स्टॉक संरक्षक']
+    };
+    const pageTitle = pageTitles[path];
     const isLanding = document.body.classList.contains('landing-v3');
-    document.title = isLanding
-      ? `${westernizeDigits(locale['app.name'])} | ${westernizeDigits(locale['lp.hero.title'] || 'Frontline health reporting')}`
-      : `${westernizeDigits(locale['app.name'])} | ${westernizeDigits(locale['hero.headline'].slice(0, 50))}...`;
+    document.title = pageTitle ? pageTitle[lang === 'hi' ? 1 : 0] :
+      (isLanding ? 'BUSHO | ' + westernizeDigits(locale['lp.hero.title'] || 'Frontline health reporting') :
+       'BUSHO | ' + westernizeDigits(locale['hero.headline'].slice(0, 50)) + '...');
     const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc) metaDesc.setAttribute('content', westernizeDigits(isLanding ? locale['lp.hero.description'] : locale['hero.subtext']));
+    if (metaDesc) {
+      const metaSource = metaDesc.getAttribute('data-i18n-source') || metaDesc.getAttribute('content') || '';
+      if (!metaDesc.hasAttribute('data-i18n-source')) metaDesc.setAttribute('data-i18n-source', metaSource);
+      metaDesc.setAttribute('content', lang === 'hi' ? translateCopyValue(metaSource, lang) : metaSource);
+    }
 
     document.querySelectorAll('[data-i18n]').forEach(el => {
       const key = el.getAttribute('data-i18n');
@@ -510,6 +524,11 @@
       if (locale[key]) el.innerHTML = westernizeDigits(locale[key]);
     });
 
+    syncLanguageControls(lang);
+    applyDynamicCopy(document.body, lang);
+    if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('busho:language-changed', { detail: { lang } }));
+    }
     listeners.forEach(fn => fn(lang, locale));
   }
 
@@ -1355,6 +1374,414 @@
   Object.assign(locales.bn, { 'voice.errorDetail': 'স্পিচ শনাক্তকরণ ব্যর্থ হয়েছে ({error})। বিস্তারিত জানতে ব্রাউজার কনসোল দেখুন।' });
   Object.assign(locales.mr, { 'voice.errorDetail': 'व्हॉइस ओळख अयशस्वी झाली ({error}). तपशीलांसाठी ब्राउझर कन्सोल पहा.' });
 
+  // English/Hindi copy used by the current civic portal pages and dynamic workflow modules.
+  // Keep this separate from the legacy multi-locale dictionaries: only English and Hindi
+  // are offered in the operational UI, while historical locale parity remains testable.
+  const portalCopy = {
+    en: {
+      'BUSHO SECURE WORKSPACE':'BUSHO SECURE WORKSPACE',
+      'Supervisor Portal':'Supervisor Portal',
+      'Health Worker Portal':'Health Worker Portal',
+      'Storekeeper Portal':'Storekeeper Portal',
+      'Choose your workspace':'Choose your workspace',
+      'Sign in to the workspace that matches your responsibilities.':'Sign in to the workspace that matches your responsibilities.',
+      'Back to website':'Back to website',
+      'Back to BUSHO landing page':'Back to BUSHO landing page',
+      'FIELD REPORTING':'FIELD REPORTING',
+      'OPERATIONS & OVERSIGHT':'OPERATIONS & OVERSIGHT',
+      'FACILITY SUPPLY OPERATIONS':'FACILITY SUPPLY OPERATIONS',
+      'Continue as Health Worker':'Continue as Health Worker',
+      'Continue as Supervisor':'Continue as Supervisor',
+      'Continue as Storekeeper':'Continue as Storekeeper',
+      'Open Role Workspace':'Open Role Workspace',
+      'Role Sign In':'Role Sign In',
+      'Language':'Language',
+      'Select language':'Select language',
+      'Secure workspace':'Secure workspace',
+      'Signed-in account':'Signed-in account',
+      'Authenticated BUSHO account':'Authenticated BUSHO account',
+      'Account details':'Account details',
+      'Assigned facility':'Assigned facility',
+      'Language & preferences':'Language & preferences',
+      'Privacy & data use':'Privacy & data use',
+      'Sign out':'Sign out',
+      'Overview':'Overview',
+      'Reports Inbox':'Reports Inbox',
+      'Health Trends':'Health Trends',
+      'Inventory':'Inventory',
+      'Facilities':'Facilities',
+      'Health Workers':'Health Workers',
+      'Approvals':'Approvals',
+      'SHC Stockouts':'SHC Stockouts',
+      'Supply handoff':'Supply handoff',
+      'Activity Log':'Activity Log',
+      'Settings':'Settings',
+      'My Profile':'My Profile',
+      'BUSHO home':'BUSHO home',
+      'Email':'Email',
+      'Password':'Password',
+      'your registered email':'your registered email',
+      'Operations access':'Operations access',
+      'Health worker access':'Health worker access',
+      'Storekeeper access':'Storekeeper access',
+      'Field reporting and confirmation. Sign in with your BUSHO account; access is granted only after your role and facility assignment are approved.':'Field reporting and confirmation. Sign in with your BUSHO account; access is granted only after your role and facility assignment are approved.',
+      'Operations oversight and administrative review. Sign in with your BUSHO account; access is granted only after your assigned operational scope is approved.':'Operations oversight and administrative review. Sign in with your BUSHO account; access is granted only after your assigned operational scope is approved.',
+      'Medicine stockout':'Medicine stockout',
+      'Report a stockout':'Report a stockout',
+      'My stockout requests':'My stockout requests',
+      'Track PHC response, collection and physical receipt.':'Track PHC response, collection and physical receipt.',
+      'Medicine name as written on the pack/register':'Medicine name as written on the pack/register',
+      'Enter medicine name':'Enter medicine name',
+      'Strength / dosage form':'Strength / dosage form',
+      'e.g. 5 mg tablet, 10 mg/ml syrup':'e.g. 5 mg tablet, 10 mg/ml syrup',
+      'Catalogue / register reference (optional)':'Catalogue / register reference (optional)',
+      'Only if you have a verified reference':'Only if you have a verified reference',
+      'Observed quantity':'Observed quantity',
+      'Quantity requested':'Quantity requested',
+      'Unit':'Unit',
+      'tablets / strips / bottles':'tablets / strips / bottles',
+      'How did you check?':'How did you check?',
+      'Physical count':'Physical count',
+      'Dispensing box check':'Dispensing box check',
+      'Paper register':'Paper register',
+      'Worker report':'Worker report',
+      'Other':'Other',
+      'Additional note (optional)':'Additional note (optional)',
+      'Brief operational context only. Do not enter patient names or identifiers.':'Brief operational context only. Do not enter patient names or identifiers.',
+      'BUSHO records your observation; it does not calculate an authoritative stock balance. Continue maintaining the official register.':'BUSHO records your observation; it does not calculate an authoritative stock balance. Continue maintaining the official register.',
+      'Send stockout request to PHC':'Send stockout request to PHC',
+      'Refresh':'Refresh',
+      'Refresh cases':'Refresh cases',
+      'Refresh queue':'Refresh queue',
+      'Refresh inventory':'Refresh inventory',
+      'SHC stockout handovers':'SHC stockout handovers',
+      'Record PHC-to-SHC handover':'Record PHC-to-SHC handover',
+      'Confirm SHC collection':'Confirm SHC collection',
+      'Confirm collection & physical receipt':'Confirm collection & physical receipt',
+      'Record physical upstream receipt at PHC':'Record physical upstream receipt at PHC',
+      'Official DPDMIS indent reference':'Official DPDMIS indent reference',
+      'Record external reference':'Record external reference',
+      'Record PHC receipt':'Record PHC receipt',
+      'Record PHC handover':'Record PHC handover',
+      'Inventory evidence':'Inventory evidence',
+      'Evidence only · Not a live stock balance':'Evidence only · Not a live stock balance',
+      'Replenishment queue':'Replenishment queue',
+      'Sign in to load requests.':'Sign in to load requests.',
+      'Sign in to load PHC stockout cases.':'Sign in to load PHC stockout cases.',
+      'Sign in to load inventory evidence.':'Sign in to load inventory evidence.',
+      'No SHC stockout cases are currently visible to this PHC storekeeper account.':'No SHC stockout cases are currently visible to this PHC storekeeper account.',
+      'No SHC stockout requests are currently visible in your assigned PHC scope.':'No SHC stockout requests are currently visible in your assigned PHC scope.',
+      'Loading PHC stockout requests…':'Loading PHC stockout requests…',
+      'Loading assigned SHC stockout cases…':'Loading assigned SHC stockout cases…',
+      'Submitted to PHC':'Submitted to PHC',
+      'Acknowledged by PHC':'Acknowledged by PHC',
+      'Under PHC review':'Under PHC review',
+      'Request clarification':'Request clarification',
+      'Accept for PHC stock action':'Accept for PHC stock action',
+      'PHC cannot fulfil':'PHC cannot fulfil',
+      'Accepted for PHC action':'Accepted for PHC action',
+      'PHC handover recorded':'PHC handover recorded',
+      'PHC-to-SHC handover recorded':'PHC-to-SHC handover recorded',
+      'Upstream supply received at PHC':'Upstream supply received at PHC',
+      'Received at SHC':'Received at SHC',
+      'Partially received at SHC':'Partially received at SHC',
+      'Closed':'Closed',
+      'Cancelled':'Cancelled',
+      'Activity history':'Activity history',
+      'Reference:':'Reference:',
+      'Observed:':'Observed:',
+      'Requested:':'Requested:',
+      'SHC received:':'SHC received:',
+      'Reported:':'Reported:',
+      'From':'From',
+      'To':'To',
+      'Current step':'Current step'
+    },
+    hi: {
+      'BUSHO SECURE WORKSPACE':'BUSHO सुरक्षित कार्यक्षेत्र',
+      'Supervisor Portal':'पर्यवेक्षक पोर्टल',
+      'Health Worker Portal':'स्वास्थ्य कर्मी पोर्टल',
+      'Storekeeper Portal':'भंडारपाल पोर्टल',
+      'Choose your workspace':'अपना कार्यक्षेत्र चुनें',
+      'Sign in to the workspace that matches your responsibilities.':'अपनी जिम्मेदारियों के अनुसार कार्यक्षेत्र में साइन इन करें।',
+      'Back to website':'वेबसाइट पर वापस जाएँ',
+      'Back to BUSHO landing page':'BUSHO मुख्य पृष्ठ पर वापस जाएँ',
+      'FIELD REPORTING':'क्षेत्रीय रिपोर्टिंग',
+      'OPERATIONS & OVERSIGHT':'संचालन एवं निगरानी',
+      'FACILITY SUPPLY OPERATIONS':'स्वास्थ्य केंद्र आपूर्ति संचालन',
+      'Continue as Health Worker':'स्वास्थ्य कर्मी के रूप में आगे बढ़ें',
+      'Continue as Supervisor':'पर्यवेक्षक के रूप में आगे बढ़ें',
+      'Continue as Storekeeper':'भंडारपाल के रूप में आगे बढ़ें',
+      'Open Role Workspace':'भूमिका कार्यक्षेत्र खोलें',
+      'Role Sign In':'भूमिका के अनुसार साइन इन',
+      'Language':'भाषा',
+      'Select language':'भाषा चुनें',
+      'Secure workspace':'सुरक्षित कार्यक्षेत्र',
+      'Signed-in account':'साइन इन किया हुआ खाता',
+      'Authenticated BUSHO account':'प्रमाणित BUSHO खाता',
+      'Account details':'खाता विवरण',
+      'Assigned facility':'आवंटित स्वास्थ्य केंद्र',
+      'Language & preferences':'भाषा और प्राथमिकताएँ',
+      'Privacy & data use':'गोपनीयता और डेटा उपयोग',
+      'Sign out':'साइन आउट',
+      'Overview':'अवलोकन',
+      'Reports Inbox':'रिपोर्ट इनबॉक्स',
+      'Health Trends':'स्वास्थ्य रुझान',
+      'Inventory':'भंडार',
+      'Facilities':'स्वास्थ्य केंद्र',
+      'Health Workers':'स्वास्थ्य कर्मी',
+      'Approvals':'अनुमोदन',
+      'SHC Stockouts':'SHC दवा कमी अनुरोध',
+      'Supply handoff':'आपूर्ति हस्तांतरण',
+      'Activity Log':'गतिविधि लॉग',
+      'Settings':'सेटिंग्स',
+      'My Profile':'मेरी प्रोफ़ाइल',
+      'BUSHO home':'BUSHO मुख्य पृष्ठ',
+      'Email':'ईमेल',
+      'Password':'पासवर्ड',
+      'your registered email':'आपका पंजीकृत ईमेल',
+      'Operations access':'संचालन पहुँच',
+      'Health worker access':'स्वास्थ्य कर्मी पहुँच',
+      'Storekeeper access':'भंडारपाल पहुँच',
+      'Field reporting and confirmation. Sign in with your BUSHO account; access is granted only after your role and facility assignment are approved.':'क्षेत्रीय रिपोर्टिंग और पुष्टि। अपने BUSHO खाते से साइन इन करें; पहुँच तभी मिलेगी जब आपकी भूमिका और स्वास्थ्य केंद्र का आवंटन स्वीकृत होगा।',
+      'Operations oversight and administrative review. Sign in with your BUSHO account; access is granted only after your assigned operational scope is approved.':'संचालन की निगरानी और प्रशासनिक समीक्षा। अपने BUSHO खाते से साइन इन करें; पहुँच तभी मिलेगी जब आपका आवंटित कार्यक्षेत्र स्वीकृत होगा।',
+      'Medicine stockout':'दवा की कमी',
+      'Report a stockout':'दवा की कमी दर्ज करें',
+      'My stockout requests':'मेरे दवा कमी अनुरोध',
+      'Track PHC response, collection and physical receipt.':'PHC की प्रतिक्रिया, संग्रह और वास्तविक प्राप्ति की स्थिति देखें।',
+      'Medicine name as written on the pack/register':'पैक या रजिस्टर पर लिखा दवा का नाम',
+      'Enter medicine name':'दवा का नाम दर्ज करें',
+      'Strength / dosage form':'शक्ति / दवा का रूप',
+      'e.g. 5 mg tablet, 10 mg/ml syrup':'जैसे 5 mg टैबलेट, 10 mg/ml सिरप',
+      'Catalogue / register reference (optional)':'कैटलॉग / रजिस्टर संदर्भ (वैकल्पिक)',
+      'Only if you have a verified reference':'केवल तभी जब आपके पास सत्यापित संदर्भ हो',
+      'Observed quantity':'देखी गई मात्रा',
+      'Quantity requested':'अनुरोधित मात्रा',
+      'Unit':'इकाई',
+      'tablets / strips / bottles':'टैबलेट / स्ट्रिप / बोतल',
+      'How did you check?':'आपने जाँच कैसे की?',
+      'Physical count':'भौतिक गणना',
+      'Dispensing box check':'दवा वितरण बॉक्स की जाँच',
+      'Paper register':'कागज़ी रजिस्टर',
+      'Worker report':'कर्मी की रिपोर्ट',
+      'Other':'अन्य',
+      'Additional note (optional)':'अतिरिक्त टिप्पणी (वैकल्पिक)',
+      'Brief operational context only. Do not enter patient names or identifiers.':'केवल संक्षिप्त परिचालन संदर्भ लिखें। मरीजों के नाम या पहचान संबंधी जानकारी न लिखें।',
+      'BUSHO records your observation; it does not calculate an authoritative stock balance. Continue maintaining the official register.':'BUSHO आपके अवलोकन को दर्ज करता है; यह आधिकारिक स्टॉक शेष की गणना नहीं करता। आधिकारिक रजिस्टर बनाए रखें।',
+      'Send stockout request to PHC':'PHC को दवा कमी अनुरोध भेजें',
+      'Refresh':'रीफ़्रेश करें',
+      'Refresh cases':'मामले रीफ़्रेश करें',
+      'Refresh queue':'कतार रीफ़्रेश करें',
+      'Refresh inventory':'भंडार रीफ़्रेश करें',
+      'SHC stockout handovers':'SHC दवा कमी हस्तांतरण',
+      'Record PHC-to-SHC handover':'PHC से SHC हस्तांतरण दर्ज करें',
+      'Confirm SHC collection':'SHC संग्रह की पुष्टि करें',
+      'Confirm collection & physical receipt':'संग्रह और वास्तविक प्राप्ति की पुष्टि करें',
+      'Record physical upstream receipt at PHC':'PHC पर वास्तविक आपूर्ति प्राप्ति दर्ज करें',
+      'Official DPDMIS indent reference':'आधिकारिक DPDMIS इंडेंट संदर्भ',
+      'Record external reference':'बाहरी संदर्भ दर्ज करें',
+      'Record PHC receipt':'PHC प्राप्ति दर्ज करें',
+      'Record PHC handover':'PHC हस्तांतरण दर्ज करें',
+      'Inventory evidence':'भंडार साक्ष्य',
+      'Evidence only · Not a live stock balance':'केवल साक्ष्य · लाइव स्टॉक शेष नहीं',
+      'Replenishment queue':'पुनःपूर्ति कतार',
+      'Sign in to load requests.':'अनुरोध देखने के लिए साइन इन करें।',
+      'Sign in to load PHC stockout cases.':'PHC दवा कमी मामले देखने के लिए साइन इन करें।',
+      'Sign in to load inventory evidence.':'भंडार साक्ष्य देखने के लिए साइन इन करें।',
+      'No SHC stockout cases are currently visible to this PHC storekeeper account.':'इस PHC भंडारपाल खाते को अभी कोई SHC दवा कमी मामला दिखाई नहीं दे रहा है।',
+      'No SHC stockout requests are currently visible in your assigned PHC scope.':'आपके आवंटित PHC कार्यक्षेत्र में अभी कोई SHC दवा कमी अनुरोध दिखाई नहीं दे रहा है।',
+      'Loading PHC stockout requests…':'PHC दवा कमी अनुरोध लोड हो रहे हैं…',
+      'Loading assigned SHC stockout cases…':'आवंटित SHC दवा कमी मामले लोड हो रहे हैं…',
+      'Submitted to PHC':'PHC को भेजा गया',
+      'Acknowledged by PHC':'PHC द्वारा प्राप्ति की पुष्टि',
+      'Under PHC review':'PHC समीक्षा के अधीन',
+      'Request clarification':'स्पष्टीकरण माँगें',
+      'Accept for PHC stock action':'PHC स्टॉक कार्रवाई के लिए स्वीकार करें',
+      'PHC cannot fulfil':'PHC आपूर्ति पूरी नहीं कर सकता',
+      'Accepted for PHC action':'PHC कार्रवाई के लिए स्वीकार किया गया',
+      'PHC handover recorded':'PHC हस्तांतरण दर्ज',
+      'PHC-to-SHC handover recorded':'PHC से SHC हस्तांतरण दर्ज',
+      'Upstream supply received at PHC':'PHC पर ऊपर से आपूर्ति प्राप्त',
+      'Received at SHC':'SHC पर प्राप्त',
+      'Partially received at SHC':'SHC पर आंशिक प्राप्ति',
+      'Closed':'बंद',
+      'Cancelled':'रद्द',
+      'Activity history':'गतिविधि इतिहास',
+      'Reference:':'संदर्भ:',
+      'Observed:':'देखी गई मात्रा:',
+      'Requested:':'अनुरोधित मात्रा:',
+      'SHC received:':'SHC में प्राप्त:',
+      'Reported:':'रिपोर्ट किया:',
+      'From':'से',
+      'To':'को',
+      'Current step':'वर्तमान चरण'
+    }
+  };
+
+  const originalTextNodes = new WeakMap();
+  const appliedTextNodes = new WeakMap();
+  const originalAttributes = new WeakMap();
+  const appliedAttributes = new WeakMap();
+  let copyIndex = null;
+  let dynamicCopyObserver = null;
+
+  function normaliseCopy(value) {
+    return String(value || '').trim().replace(/\s+/g, ' ');
+  }
+
+  function getCopyIndex() {
+    if (copyIndex) return copyIndex;
+    const map = new Map();
+    const sources = Object.assign({}, locales.en, portalCopy.en);
+    const targets = Object.assign({}, locales.hi, portalCopy.hi);
+    Object.keys(sources).forEach(key => {
+      const source = typeof sources[key] === 'string' ? normaliseCopy(sources[key]) : '';
+      const target = typeof targets[key] === 'string' ? normaliseCopy(targets[key]) : '';
+      if (source && target && source !== target) map.set(source, target);
+    });
+    copyIndex = [...map.entries()].sort((a, b) => b[0].length - a[0].length);
+    return copyIndex;
+  }
+
+  function replaceCopyFragment(value, source, target) {
+    let result = '';
+    let cursor = 0;
+    const startsWithWord = /[A-Za-z0-9]/.test(source.charAt(0));
+    const endsWithWord = /[A-Za-z0-9]/.test(source.charAt(source.length - 1));
+    let index = value.indexOf(source, cursor);
+    while (index !== -1) {
+      const before = index > 0 ? value.charAt(index - 1) : '';
+      const after = value.charAt(index + source.length);
+      const leftBoundary = !startsWithWord || !before || !/[A-Za-z0-9]/.test(before);
+      const rightBoundary = !endsWithWord || !after || !/[A-Za-z0-9]/.test(after);
+      if (leftBoundary && rightBoundary) {
+        result += value.slice(cursor, index) + target;
+        cursor = index + source.length;
+      } else {
+        result += value.slice(cursor, index + 1);
+        cursor = index + 1;
+      }
+      index = value.indexOf(source, cursor);
+    }
+    return result + value.slice(cursor);
+  }
+
+  function translateCopyValue(value, lang) {
+    if (lang !== 'hi') return String(value ?? '');
+    let output = String(value ?? '');
+    const map = getCopyIndex();
+    for (const [source, target] of map) {
+      if (source.length < 2 || !/[A-Za-z]/.test(source)) continue;
+      output = replaceCopyFragment(output, source, target);
+    }
+    return output;
+  }
+
+  function applyTextNode(node, lang) {
+    if (!node || node.nodeType !== 3 || !node.parentElement) return;
+    const parent = node.parentElement;
+    if (parent.closest('script,style,noscript,template,[data-i18n],[data-i18n-html],[aria-hidden="true"]')) return;
+    const current = node.nodeValue || '';
+    let source = originalTextNodes.get(node);
+    const previousOutput = appliedTextNodes.get(node);
+    if (source === undefined || current !== previousOutput) {
+      source = current;
+      originalTextNodes.set(node, source);
+    }
+    const next = translateCopyValue(source, lang);
+    appliedTextNodes.set(node, next);
+    if (next !== current) node.nodeValue = next;
+  }
+
+  function applyAttributeCopy(element, attribute, lang) {
+    if (!element || !element.hasAttribute || !element.hasAttribute(attribute) || element.hasAttribute('data-i18n-attr')) return;
+    let originals = originalAttributes.get(element);
+    let outputs = appliedAttributes.get(element);
+    if (!originals) { originals = new Map(); originalAttributes.set(element, originals); }
+    if (!outputs) { outputs = new Map(); appliedAttributes.set(element, outputs); }
+    const current = element.getAttribute(attribute) || '';
+    let source = originals.get(attribute);
+    if (source === undefined || current !== outputs.get(attribute)) {
+      source = current;
+      originals.set(attribute, source);
+    }
+    const next = translateCopyValue(source, lang);
+    outputs.set(attribute, next);
+    if (next !== current) element.setAttribute(attribute, next);
+  }
+
+  function applyDynamicCopy(root, lang) {
+    if (!root || !document.createTreeWalker) return;
+    if (root.nodeType === 3) applyTextNode(root, lang);
+    const textWalker = document.createTreeWalker(root, 4);
+    let textNode;
+    while ((textNode = textWalker.nextNode())) applyTextNode(textNode, lang);
+    const elementRoot = root.nodeType === 1 ? root : root.parentElement;
+    if (elementRoot) {
+      const candidates = [elementRoot, ...elementRoot.querySelectorAll('*')];
+      candidates.forEach(element => ['aria-label', 'placeholder', 'title'].forEach(attribute => {
+        applyAttributeCopy(element, attribute, lang);
+      }));
+    }
+  }
+
+  function startDynamicCopyObserver() {
+    if (dynamicCopyObserver || !document.body || typeof MutationObserver !== 'function') return;
+    dynamicCopyObserver = new MutationObserver(records => {
+      if (currentLang !== 'hi') return;
+      records.forEach(record => {
+        if (record.type === 'characterData') applyTextNode(record.target, currentLang);
+        record.addedNodes?.forEach(node => applyDynamicCopy(node, currentLang));
+      });
+    });
+    dynamicCopyObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+
+  function syncLanguageControls(lang) {
+    document.querySelectorAll('#lang-select, #lang-select-footer, [data-pref-language]').forEach(select => {
+      if (select.tagName !== 'SELECT') return;
+      [...select.options].forEach(option => {
+        if (!enabledLanguages.includes(option.value)) option.remove();
+      });
+      if (!select.querySelector('option[value="en"]')) {
+        const option = document.createElement('option');
+        option.value = 'en'; option.textContent = 'English'; select.appendChild(option);
+      }
+      if (!select.querySelector('option[value="hi"]')) {
+        const option = document.createElement('option');
+        option.value = 'hi'; option.textContent = 'हिन्दी'; select.appendChild(option);
+      }
+      select.value = lang;
+    });
+  }
+
+  function ensureLanguageControl() {
+    if (document.querySelector('#lang-select, #lang-select-footer, [data-pref-language]')) return;
+    const host = document.querySelector('.lp-header-inner') ||
+      document.querySelector('.storekeeper-topbar-right') ||
+      document.querySelector('.topbar-right') ||
+      document.querySelector('header.topbar');
+    if (!host) return;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'lang-selector busho-language-selector';
+    wrapper.setAttribute('role', 'group');
+    wrapper.setAttribute('aria-label', 'Language selection');
+    const label = document.createElement('label');
+    label.className = 'visually-hidden';
+    label.htmlFor = 'lang-select';
+    label.textContent = 'Language';
+    const select = document.createElement('select');
+    select.id = 'lang-select';
+    select.setAttribute('aria-label', 'Select language');
+    select.setAttribute('data-pref-language', 'true');
+    [['en', 'English'], ['hi', 'हिन्दी']].forEach(([value, text]) => {
+      const option = document.createElement('option');
+      option.value = value; option.textContent = text; select.appendChild(option);
+    });
+    wrapper.append(label, select);
+    host.appendChild(wrapper);
+  }
+
   // Expose locale dictionaries directly for scripts/check-untranslated.mjs
   const exposed = Object.assign({}, locales);
   exposed.t = t;
@@ -1367,18 +1794,25 @@
   window.BUSHO_I18N = exposed;
 
   document.addEventListener('DOMContentLoaded', () => {
+    ensureLanguageControl();
+    syncLanguageControls(detectLanguage());
     setLanguage(detectLanguage());
+    startDynamicCopyObserver();
+  });
 
-    const selects = document.querySelectorAll('#lang-select, #lang-select-footer');
-    selects.forEach(select => {
-      if (select) {
-        select.querySelectorAll('option').forEach(option => { option.hidden = !enabledLanguages.includes(option.value); option.disabled = !enabledLanguages.includes(option.value); });
-        select.value = currentLang;
-        select.addEventListener('change', (e) => {
-          setLanguage(e.target.value);
-          selects.forEach(s => { if (s !== select) s.value = e.target.value; });
-        });
+  document.addEventListener('change', event => {
+    const control = event.target && event.target.closest
+      ? event.target.closest('#lang-select, #lang-select-footer, [data-pref-language]')
+      : null;
+    if (!control || control.tagName !== 'SELECT') return;
+    setLanguage(control.value);
+  });
+
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', event => {
+      if (event.key === 'busho-lang' && event.newValue && enabledLanguages.includes(event.newValue)) {
+        setLanguage(event.newValue);
       }
     });
-  });
+  }
 })();

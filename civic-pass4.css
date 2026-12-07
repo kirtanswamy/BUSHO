@@ -322,3 +322,94 @@ body.busho-signout-open{overflow:hidden}
   .busho-gallery-controls button[data-gallery-prev] {left:10px}
   .busho-gallery-controls button[data-gallery-next] {right:10px}
 }
+
+/* Screening polish: immediate, readable notice ticker and compact account hub. */
+.busho-notice-bar{min-height:48px;height:auto;padding-block:7px}
+.busho-ticker-viewport{min-height:32px;display:flex;align-items:center}
+.busho-ticker-track{width:100%;max-width:100%;white-space:normal;animation:none!important;transform:none;transition:opacity .22s ease,transform .22s ease}
+.busho-ticker-track.is-transitioning{opacity:.15;transform:translateY(3px)}
+.busho-ticker-item{display:flex;align-items:center;gap:10px;width:100%;padding:4px 0;white-space:normal;line-height:1.45}
+.busho-notice-category{flex:0 0 auto;display:inline-flex;align-items:center;min-height:23px;padding:3px 8px;border:1px solid #9eafbd;border-radius:999px;background:#fff;color:#0b3d6b;font-size:9px;font-weight:850}
+.busho-notice-copy{display:block;min-width:0;font-size:11px;line-height:1.5}
+.busho-account-panel{width:min(380px,calc(100vw - 20px));max-height:min(76vh,660px)}
+.busho-account-identity{padding:13px 15px 11px}
+.busho-account-identity dl{gap:7px 12px;margin-top:10px}
+.busho-account-identity dt{font-size:9px}
+.busho-account-identity dd{font-size:11px;line-height:1.4}
+.busho-account-actions{padding:7px}
+.busho-account-actions>button{min-height:43px;padding:8px 9px;gap:9px}
+.busho-account-actions>button strong{font-size:11px}
+.busho-account-actions>button small{font-size:9px;line-height:1.35}
+.busho-display-controls{padding:8px 9px}
+.busho-display-controls>strong{font-size:10px}
+.busho-display-controls>div{gap:6px}
+.busho-display-controls button{min-height:32px;padding:6px 8px;font-size:10px}
+.busho-account-footer{padding:8px 12px}
+.busho-account-footer button{min-height:36px;padding:7px 12px}
+@media(max-width:700px){
+ .busho-notice-bar{gap:7px}
+ .busho-ticker-viewport{order:3;flex:1 0 100%;min-width:100%;padding:3px 0}
+ .busho-ticker-item{align-items:flex-start;gap:7px}
+ .busho-notice-copy{font-size:10px}
+ .busho-notice-category{font-size:8px}
+ .busho-account-panel{right:0;width:min(360px,calc(100vw - 16px));max-height:72dvh}
+}
+@media(prefers-reduced-motion:reduce){
+ .busho-ticker-track,.busho-ticker-track.is-transitioning{animation:none!important;transition:none!important;transform:none!important}
+}
+/* High contrast: meaningful surface, text, control, link and focus contrast. */
+html[data-contrast="high"] body{background:#000!important;color:#fff!important}
+html[data-contrast="high"] main,
+html[data-contrast="high"] .portal-app,
+html[data-contrast="high"] .module-card,
+html[data-contrast="high"] .card,
+html[data-contrast="high"] .overview-stat,
+html[data-contrast="high"] .report-card,
+html[data-contrast="high"] .stockout-case-card,
+html[data-contrast="high"] .reference-catalogue-card,
+html[data-contrast="high"] .profile-dropdown,
+html[data-contrast="high"] .busho-account-panel,
+html[data-contrast="high"] .busho-notice-dialog{background:#fff!important;color:#000!important;border:2px solid #000!important}
+html[data-contrast="high"] .portal-sidebar,
+html[data-contrast="high"] .storekeeper-sidebar,
+html[data-contrast="high"] .topbar,
+html[data-contrast="high"] .storekeeper-topbar,
+html[data-contrast="high"] .civic-utility-bar,
+html[data-contrast="high"] .busho-notice-label,
+html[data-contrast="high"] .footer{background:#000!important;color:#fff!important;border-color:#fff!important}
+html[data-contrast="high"] .portal-sidebar *,
+html[data-contrast="high"] .storekeeper-sidebar *,
+html[data-contrast="high"] .topbar *,
+html[data-contrast="high"] .storekeeper-topbar *,
+html[data-contrast="high"] .civic-utility-bar *,
+html[data-contrast="high"] .footer *{color:#fff!important}
+html[data-contrast="high"] button,
+html[data-contrast="high"] .btn,
+html[data-contrast="high"] input,
+html[data-contrast="high"] select,
+html[data-contrast="high"] textarea,
+html[data-contrast="high"] .civic-utility-bar button,
+html[data-contrast="high"] .civic-utility-bar select,
+html[data-contrast="high"] .portal-sidebar button,
+html[data-contrast="high"] .storekeeper-sidebar button,
+html[data-contrast="high"] .topbar button,
+html[data-contrast="high"] .storekeeper-topbar button{background:#fff!important;color:#000!important;border:2px solid #000!important;box-shadow:none!important}
+html[data-contrast="high"] .portal-sidebar button,
+html[data-contrast="high"] .storekeeper-sidebar button,
+html[data-contrast="high"] .topbar button,
+html[data-contrast="high"] .storekeeper-topbar button,
+html[data-contrast="high"] .civic-utility-bar button{border-color:#fff!important}
+html[data-contrast="high"] a{color:#0047b3!important;text-decoration:underline!important;text-decoration-thickness:2px!important}
+html[data-contrast="high"] .portal-sidebar a,
+html[data-contrast="high"] .storekeeper-sidebar a,
+html[data-contrast="high"] .topbar a,
+html[data-contrast="high"] .storekeeper-topbar a,
+html[data-contrast="high"] .civic-utility-bar a,
+html[data-contrast="high"] .footer a{color:#fff!important}
+html[data-contrast="high"] :focus-visible{outline:3px solid #ffbf00!important;outline-offset:3px!important}
+html[data-contrast="high"] .status-pill,
+html[data-contrast="high"] .stockout-status,
+html[data-contrast="high"] .busho-sync-badge{background:#fff!important;color:#000!important;border:2px solid #000!important}
+html[data-contrast="high"] .muted-copy,
+html[data-contrast="high"] .empty-state,
+html[data-contrast="high"] .section-kicker{color:#222!important}

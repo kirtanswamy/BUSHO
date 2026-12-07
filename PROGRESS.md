@@ -1,3 +1,115 @@
+# BUSHO — Continuation checkpoint (2026-12-07, language and SHC-to-PHC pass)
+
+Repository: https://github.com/kirtanswamy/BUSHO
+Working branch: `fix/phc-stockout-review-and-e2e-probe`
+Draft PR: https://github.com/kirtanswamy/BUSHO/pull/18
+Verified branch HEAD: `689ec8815b67364afac26cb4f08836da2747f091`
+Base: `feature/chhattisgarh-operational-workflow` at `e02374bdfc8097b9864db0e05d18f442cb3c2e9c`
+Main remains at `89e57ec1e9e9b24f8ff1cce6d01fd11069d5f475`; this branch has not been merged to main.
+Production and hosted Supabase: unchanged.
+
+> This continuation checkpoint supersedes the December 6 language and latest-CI notes below where they conflict. Historical engineering evidence remains preserved.
+
+## 2026-12-07 priority work completed
+
+### English / Hindi language switching
+
+- Confirmed the current branch contains `i18n.js` on all five primary routes: landing `/`, role selection `/signin`, worker, supervisor and storekeeper.
+- Reduced the operational selector to English and Hindi only (`enabledLanguages = ['en','hi']`). Existing Worker and Supervisor selectors are pruned to those two options; the language layer creates a selector for the landing page, sign-in page and Storekeeper page.
+- The root cause of apparently inert translation was found in `normaliseCopy()`: the inserted whitespace regular expression matched the letters `t`, `r` and `n` as separators, corrupting dictionary source phrases before lookup. It is now `replace(/\\s+/g, ' ')`.
+- Fixed path/title handling, safe word-boundary phrase replacement, selector synchronization, storage synchronization across tabs, and the attribute-copy guard so switching back to English does not leave key-managed attributes in Hindi.
+- Added `tests/i18n-language-switch.test.cjs`. It exercises a VM-backed DOM harness through English → Hindi → English, checks the two-option selector and persistence, and covers dynamic inserted text without corrupting unrelated following words.
+- Direct regression result: sample visible strings changed to Hindi (`Health Worker Portal` → `स्वास्थ्य कर्मी पोर्टल`, `My stockout requests` → `मेरे दवा कमी अनुरोध`, `Submitted to PHC` → `PHC को भेजा गया`, `Sign out` → `साइन आउट`) and returned exactly to English when switched back.
+- Important remaining localization gaps: `terms.html`, `privacy.html` and `accessibility.html` do not yet load `i18n.js`; `contact.html` is absent on this branch. The phrase/dictionary mechanism is not proof that every possible dynamic sentence or every legal-page paragraph has a reviewed Hindi translation. Do not claim whole-site bilingual completion until those routes and rendered dynamic states receive full copy coverage and native-speaker review.
+
+### SHC → PHC → storekeeper → SHC stockout workflow
+
+- Reviewed the current worker, supervisor, storekeeper modules, Supabase client methods, migrations and PostgreSQL/RLS contract before making changes.
+- Existing worker functions are wired: verified parent-PHC context lookup, stockout creation with SHC/PHC/data-mode linkage, worker case refresh, clarification resubmission, collection confirmation and cumulative physical receipt/discrepancy/no-receipt recording.
+- Existing supervisor functions are wired: PHC-scoped queue read, acknowledge/review/clarification/accept/non-fulfil decisions, required notes for restricted decisions and forced refresh after a successful review PATCH.
+- Existing storekeeper functions are wired for both branches: date-stamped PHC physical availability observation; confirmed external indent reference; physical upstream receipt at PHC; and PHC-to-SHC handover with quantity, source reference and date.
+- Existing migrations and the parent-PHC recommendation / reference-catalogue work are included in the branch and CI migration sequence. No RLS weakening, live inventory claim, automated DPDMIS submission, Jan Aushadhi inventory, patient PII or production write was introduced by this session.
+- **Acceptance boundary:** these are source/code and disposable PostgreSQL CI checks. The authenticated local browser journeys against the preserved BUSHO-Demo/local Supabase fixtures have not been run in this session. Therefore the workflow is code-connected and database-contract verified, but not yet certified end-to-end in a real browser with the three role accounts.
+
+## Verification on exact branch HEAD `689ec8815b67364afac26cb4f08836da2747f091`
+
+GitHub Actions run [47746660764](https://github.com/kirtanswamy/BUSHO/actions/runs/47746660764) completed **success**:
+- Node 18 `npm run check`, stockout Playwright syntax check, portal browser spec syntax check and language-switch regression tests — PASS.
+- Node 22 same checks — PASS.
+- Node 24 same checks — PASS.
+- PostgreSQL 17 full migration sequence, exposed-schema security/RLS audit, worker/supervisor/admin workflow contract and SHC-to-PHC stockout workflow contract — PASS.
+- Civic-layout Chromium checks at desktop/tablet/mobile widths — PASS.
+- Vercel commit status for this HEAD — success. This status is not proof that the public production URL has been promoted to this branch.
+
+Earlier failed CI attempts are superseded by the successful run above. They were caused by defects in the newly added localization code and its test harness, which were then corrected and revalidated.
+
+## Release/integration decision
+
+- PR #18 remains **open and draft**, not merged.
+- PR #18 targets `feature/chhattisgarh-operational-workflow`, not `main`. The base operational branch is itself not merged to main and has its own broader integration/release review.
+- Do not push or merge this branch directly to `main`: that would bypass the operational branch integration, source review and release gate. Do not force-update main or re-target this substantial branch without reviewing the complete diff against main.
+- Public `https://busho.de5.net` was observed still serving the older six-language build while the new branch work was in progress. The branch Vercel status is green, but the exact preview URL for the final HEAD and actual public route behaviour still require confirmation before screening use.
+
+## Next actions (strict order)
+
+1. Use the PR's Vercel preview for exact HEAD `689ec88` and verify language selection on `/`, `/signin`, `/worker`, `/supervisor`, and `/storekeeper`. Check all visible headings, labels, buttons, validation/status text and newly rendered case cards; record any untranslated copy and correct it with explicit, reviewed dictionary entries.
+2. Keep the legal-page language gap explicit: wire an accessible selector only together with a complete and reviewed legal translation, not a selector that leaves most legal content in English. Implement `/contact` only as a separate scoped task.
+3. On the preserved local synthetic Supabase stack, execute the three authenticated journeys from the existing browser test: (a) PHC stock available → recorded handover → SHC collection and cumulative short/full physical receipt; (b) PHC stock zero → supervisor non-fulfil decision → confirmed official external indent reference → physical upstream PHC receipt → handover; (c) SHC zero physical receipt/discrepancy and supervisor resolution. Do not reset or reprovision existing fixtures just to rerun the test.
+4. Review the pointer/mouse/click/submit diagnostic JSON around the supervisor acknowledgement and confirm the case PATCH followed by the refreshed list response.
+5. Only after local browser acceptance and source review, promote PR #18 out of draft for human review against the operational branch. The separate operational integration PR and the production approval gates remain distinct.
+
+No merge to `main`, production deployment, hosted Supabase migration, operational account provisioning or live DPDMIS/CGMSC transaction was performed.
+
+---
+
+# BUSHO — Continuation checkpoint (2026-12-06)
+
+Repository: https://github.com/kirtanswamy/BUSHO
+Working branch: fix/phc-stockout-review-and-e2e-probe
+Base branch: feature/chhattisgarh-operational-workflow
+Draft PR: https://github.com/kirtanswamy/BUSHO/pull/18
+Latest code commit: f36d794b071da499bced60bc4156db1d6378f811
+GitHub Actions run #2241: https://github.com/kirtanswamy/BUSHO/actions/runs/47626810530 — PASS
+Production and hosted Supabase: unchanged.
+
+## Current verified work
+
+- Fixed the supervisor PHC stockout review controller so that a successful review PATCH is followed by refresh(true). The old refresh() call was skipped whenever the queue had already been loaded, because the controller short-circuits non-forced refreshes after first load. This could leave a persisted review decision displaying the previous status.
+- Added a focused controller regression test asserting that a successful review performs a second list request and renders the persisted acknowledged_by_phc state.
+- Added a bounded Playwright interaction probe to the first direct-fulfilment workflow. It records pointerdown/up, mouse down/up, click and submit observations at window/document/main/card/form/button capture and bubble points; event target and composed path; trusted/default-prevented/cancelBubble flags; pointer coordinates/type/id and pointer-capture state; hit-testing at event coordinates and the button centre; and sanitized stockout_cases request methods/response status codes. It does not record passwords, tokens or request bodies. Its output is emitted in finally, including when the Playwright click fails or times out.
+- Opened draft PR #18 against the operational feature branch. It is not merged.
+
+## Verification on exact code commit f36d794
+
+GitHub Actions run #2241 completed successfully:
+- Node 18 npm run check, stockout Playwright spec syntax check and portal browser spec syntax check — PASS.
+- Node 22 same checks — PASS.
+- Node 24 same checks — PASS.
+- PostgreSQL 17 migration, exposed-schema security/RLS audit and worker/supervisor/admin/stockout workflow contracts — PASS.
+- Civic desktop/tablet/mobile layout browser job — PASS.
+
+Important limitation: CI syntax-checks tests/browser/stockout-workflow.spec.mjs; it does not execute the local authenticated Playwright journeys against the developer's local Supabase stack. Do not treat CI green as proof that the PHC review button works in a real browser.
+
+## Latest local Windows E2E attempt (developer-reported, 2026-12-06)
+
+- Existing local Supabase Auth API responded. Existing migration state was up to date; no migrations needed applying.
+- Six baseline synthetic local accounts were verified; the dedicated replenishment storekeeper and four isolated SHC-to-PHC browser accounts were verified/provisioned.
+- Local fixture identities and existing database data were preserved. The run reported no hosted Supabase or production data interaction.
+- The browser run stopped before Playwright test discovery because the local tests/browser/stockout-workflow.spec.mjs had a syntax error at line 115 in a diagnostic block (Unexpected token, expected comma). Consequently, no browser workflow or pointer events ran, and the output contains no evidence explaining the original button-activation issue.
+- The corrected diagnostic implementation is now committed on fix/phc-stockout-review-and-e2e-probe and passes CI syntax checking. The local Windows checkout named BUSHO-release-polished-e2e-fix may have uncommitted work; inventory it before switching branches, merging, pulling, stashing or overwriting any files.
+- Do not reset the local Supabase database or rerun provisioning solely to fix the spec parse error. Reuse the verified existing fixture state.
+
+## Next acceptance steps
+
+1. Reconcile the local checkout state read-only (git status --short --branch, git branch --show-current, git log -5 --oneline --decorate, git rev-parse HEAD, git fetch origin, and git log --oneline --left-right HEAD...origin/fix/phc-stockout-review-and-e2e-probe). Do not switch or overwrite until local changes are understood.
+2. Bring the committed PR #18 spec/controller into the local test checkout without losing local work; confirm node --check tests/browser/stockout-workflow.spec.mjs and node --test tests/supervisor-stockouts.test.cjs.
+3. Run the existing local-only browser harness against the preserved Supabase stack. Review the [BUSHO PHC REVIEW POINTER/MOUSE PROBE] JSON record, especially trusted event sequence, target/path, coordinates/hit-stack, cancel/default-prevention, pointer capture and the stockout-case PATCH/list request-response sequence.
+4. Only after the first review interaction and rendered status are confirmed, complete all three SHC-to-PHC browser journeys: direct PHC availability/handover plus cumulative short receipt/reconciliation; zero PHC stock plus external indent reference/upstream PHC receipt/handover; and zero SHC receipt plus follow-up receipt.
+5. Update this checkpoint with actual local browser results, any root cause found, screenshots/traces where useful, and the exact verified commit.
+
+No merge to main, production deployment, hosted migration, production fixture provisioning or live DPDMIS/CGMSC transaction is authorized by this work.
+
+---
 ## Release integration checkpoint — 2026-11-15 (updated)
 
 Repository: https://github.com/kirtanswamy/BUSHO
