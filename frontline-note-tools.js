@@ -20,7 +20,9 @@
       { pattern: /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i, reason: 'Remove email addresses; frontline notes must not contain personal identifiers.' },
       { pattern: /\b\d{12}\b/, reason: 'Remove 12-digit identity numbers; frontline notes must not contain identity numbers.' },
       { pattern: /\b[A-Z]{5}\d{4}[A-Z]\b/i, reason: 'Remove PAN-like identifiers; frontline notes must not contain identity numbers.' },
-      { pattern: /(?:\+?91[\s-]?)?[6-9]\d{9}\b/, reason: 'Remove phone numbers; frontline notes must not contain contact details.' }
+      { pattern: /(?:\+?91[\s-]?)?[6-9]\d{9}\b/, reason: 'Remove phone numbers; frontline notes must not contain contact details.' },
+      { pattern: /\b(?:patient|beneficiary)\s*(?:name|id|identifier|number)\s*(?::|#|=|-|\bis\b)\s*\S+/i, reason: 'Remove patient or beneficiary names and identifiers; frontline notes must not contain patient-identifiable data.' },
+      { pattern: /\b(?:uhid|mrn|abha)\s*(?::|#|=|-)?\s*[A-Z0-9-]{5,}\b/i, reason: 'Remove patient-record identifiers such as UHID, MRN or ABHA references.' }
     ];
     for (const item of patterns) {
       if (item.pattern.test(value)) return { ok: false, empty: false, value, reason: item.reason };
