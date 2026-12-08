@@ -193,7 +193,7 @@ function conditionPatientCount(report,match){const clause=reportClause(report,ma
 function makeExtraction() {
   const report = normalizeDigits(reportInput.value.trim());
   if (!report) { showToast(t('worker.toast.empty')); reportInput.focus(); return; }
-  const matcher = window.BUSHO_MEDICINE_MATCHER;
+  const matcher = typeof window !== 'undefined' ? window.BUSHO_MEDICINE_MATCHER : null;
   const medicines = matcher
     ? matcher.extractMentions(report).map(match => ({
         name: match.medicine.generic_name + (match.medicine.strength ? ' ' + match.medicine.strength : ''),
