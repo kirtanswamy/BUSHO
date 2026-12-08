@@ -193,11 +193,80 @@
     }
 
     function pendingItems() {
-      const reportItems = reports.filter(report => ['draft','correction_requested'].includes(report.status)).map(report => ({ kind: 'report', id: report.id, facility: report.facilities?.name || 'Assigned facility', label: report.status === 'draft' ? 'Saved draft' : 'Correction requested', detail: report.review_note || report.original_text || '', date: report.updated_at || report.created_at, cta: report.status === 'draft' ? 'Continue draft →' : 'Review & resubmit →' }));
-      const caseItems = stockoutCases.filter(row => worker?.facility_id && row.shc_facility_id === worker.facility_id && ['phc_handover_recorded','phc_to_shc_handover_recorded','collected_by_shc','clarification_requested'].includes(row.status)).map(row => ({ kind: 'stockout', id: row.id, facility: worker?.facilities?.name || 'Assigned SHC', label: row.status === 'clarification_requested' ? 'PHC clarification requested' : 'PHC handover · SHC action pending', detail: [row.medicine_name, row.medicine_strength_form, row.status === 'clarification_requested' ? row.phc_review_note : row.phc_handover_reference].filter(Boolean).join(' · '), date: row.updated_at || row.created_at || row.observed_at, cta: row.status === 'clarification_requested' ? 'Respond / Recount →' : 'Confirm physical receipt →' }));
+      const reportItems = reports.filter(report => ['draft','correction_requested'].includes(report.status)).map(report => ({
+        kind: 'report', id: report.id, facility: report.facilities?.name || 'Assigned facility',
+        label: report.status === 'draft' ? 'Saved draft' : 'Correction requested',
+        detail: report.review_note || report.original_text || '',
+        date: report.updated_at || report.created_at,
+        cta: report.status === 'draft' ? 'Continue draft →' : 'Review & resubmit →'
+      }));
+      const caseItems = stockoutCases.filter(row =>
+        worker?.facility_id && row.shc_facility_id === worker.facility_id &&
+        ['phc_handover_recorded','phc_to_shc_handover_recorded','collected_by_shc',
+          'partially_received_at_shc','clarification_requested'].includes(row.status)
+      ).map(row => ({
+        kind: 'stockout', id: row.id, facility: worker?.facilities?.name || 'Assigned SHC',
+        label: row.status === 'clarification_requested' ? 'PHC clarification requested'
+          : row.status === 'partially_received_at_shc' ? 'Partial receipt · confirm remaining quantity'
+          : 'PHC handover · SHC physical receipt pending',
+        detail: [row.medicine_name, row.medicine_strength_form,
+          row.status === 'clarification_requested' ? row.phc_review_note : row.phc_handover_reference]
+          .filter(Boolean).join(' · '),
+        date: row.updated_at || row.created_at || row.observed_at,
+        cta: row.status === 'clarification_requested' ? 'Respond / Recount →' : 'Confirm physical receipt →'
+      }));
       return [...caseItems, ...reportItems].sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
     }
-    function pendingActionCount() { return pendingItems().length; }
+    function submittedPendingItems() {
+      const reportItems = reports.filter(report => ['submitted','resubmitted','escalated'].includes(report.status)).map(report => ({
+        kind: 'report', id: report.id, facility: report.facilities?.name || 'Assigned facility',
+        label: report.status === 'resubmitted' ? 'Report resubmitted · supervisor review pending'
+          : report.status === 'escalated' ? 'Report escalated · review pending'
+          : 'Report submitted · supervisor approval pending',
+        detail: report.original_text || 'Structured field update submitted for review',
+        date: report.submitted_at || report.updated_at || report.created_at
+      }));
+      const caseItems = stockoutCases.filter(row =>
+        worker?.facility_id && row.shc_facility_id === worker.facility_id &&
+        ['submitted_to_phc','acknowledged_by_phc','under_phc_review','resubmitted',
+          'accepted_for_phc_action','phc_cannot_fulfil','official_indent_submitted',
+          'upstream_supply_received_at_phc'].includes(row.status)
+      ).map(row => ({
+        kind: 'stockout', id: row.id, facility: worker?.facilities?.name || 'Assigned SHC',
+        label: row.status === 'submitted_to_phc' ? 'Stockout sent · awaiting PHC acknowledgement'
+          : row.status === 'acknowledged_by_phc' || row.status === 'under_phc_review' ? 'PHC review in progress'
+          : row.status === 'phc_cannot_fulfil' || row.status === 'official_indent_submitted' ? 'External replenishment · awaiting PHC supply'
+          : row.status === 'upstream_supply_received_at_phc' ? 'Supply received at PHC · handover pending'
+          : row.status === 'accepted_for_phc_action' ? 'Accepted by PHC · stock action pending'
+          : 'Stockout resubmitted · PHC review pending',
+        detail: [row.medicine_name, row.medicine_strength_form, row.phc_review_note,
+          row.official_indent_reference, row.upstream_receipt_reference].filter(Boolean).join(' · '),
+        date: row.updated_at || row.created_at || row.observed_at
+      }));
+      return [...reportItems, ...caseItems].sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
+    }
+    function pendingActionCount() { return pendingItems().length + submittedPendingItems().length; }
+    function renderPending() {
+      const needsAction = pendingItems();
+      const submitted = submittedPendingItems();
+      const row = (item, actionable) => '<div class="simple-row"><span><strong>' +
+        escapeHtml(item.facility) + ' · ' + escapeHtml(item.label) + '</strong><small>' +
+        escapeHtml(item.detail) + ' · ' + escapeHtml(formatDate(item.date)) +
+        '</small></span>' + (actionable
+          ? '<button type="button" class="text-action" data-pending-kind="' + item.kind +
+            '" data-pending-id="' + escapeHtml(item.id) + '">' + escapeHtml(item.cta) + '</button>'
+          : '<span class="status-pill">Awaiting review / fulfilment</span>') + '</div>';
+      const needsHtml = needsAction.map(item => row(item,true)).join('');
+      const submittedHtml = submitted.map(item => row(item,false)).join('');
+      const total = needsAction.length + submitted.length;
+      return '<div class="module-heading"><div><p class="section-kicker">WORKER FOLLOW-UP</p><h2>Pending Confirmation <span class="pending-count-inline">' + total + '</span></h2><p>See what needs your action and what is already submitted for supervisory or PHC action.</p></div><button class="btn btn-quiet" data-refresh-worker-reports ' + (busy ? 'disabled aria-busy="true"' : '') + '>' + (busy ? '<span class="busho-inline-spinner" aria-hidden="true"></span> Refreshing…' : 'Refresh') + '</button></div>' +
+        (error ? '<p class="portal-login-error" role="alert">' + escapeHtml(error) + '</p>' : '') +
+        '<section class="module-card pending-confirmation-section"><h3>Needs Your Action <span class="pending-count-inline">' + needsAction.length + '</span></h3>' +
+        (needsHtml || '<p class="empty-state">No items currently need your action.</p>') + '</section>' +
+        '<section class="module-card pending-confirmation-section"><h3>Submitted — Awaiting PHC Approval &amp; Fulfilment <span class="pending-count-inline">' + submitted.length + '</span></h3>' +
+        (submittedHtml || '<p class="empty-state">No submitted reports or stockout requests are awaiting review or fulfilment.</p>') + '</section>';
+    }
+
     function renderFacilityProfile() {
       const facility = worker?.facilities || facilityContext?.facility || {};
       const facilityNode = doc.querySelector('[data-module="facility"]');
