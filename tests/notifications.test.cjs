@@ -9,3 +9,43 @@ test('supervisor and storekeeper stockout cards expose notification navigation t
 
 test('supervisor report notifications select the matching report through the supervisor controller',()=>{const notifications=fs.readFileSync(path.join(__dirname,'..','busho-notifications.js'),'utf8');const portal=fs.readFileSync(path.join(__dirname,'..','supervisor-portal.js'),'utf8');assert.match(notifications,/BUSHO_SUPERVISOR_OPERATIONS_CONTROLLER/);assert.match(notifications,/controller\.selectReport\(String\(item\.reportId\)\)/);assert.match(portal,/window\.BUSHO_SUPERVISOR_OPERATIONS_CONTROLLER=controller/);});
 test('worker pending refresh toast is bridged to the shared civic toast UI',()=>{const civic=fs.readFileSync(path.join(__dirname,'..','civic-pass4.js'),'utf8');assert.match(civic,/busho:toast/);assert.match(civic,/toast\(detail\.message,detail\.kind\|\|'info'\)/);});
+
+test('notification event matrix covers SHC-to-PHC counterparty transitions',()=>{
+  const rows=[
+    ['supervisor','worker_submitted_to_phc','New SHC stockout request submitted'],
+    ['worker','phc_review_started','PHC review started on your stockout request'],
+    ['worker','phc_acknowledged','PHC acknowledged the stockout request'],
+    ['worker','phc_clarification_requested','PHC requested clarification'],
+    ['supervisor','worker_resubmitted','Worker replied to a clarification request'],
+    ['worker','phc_accepted_for_action','PHC accepted the request for action'],
+    ['storekeeper','phc_accepted_for_action','Supervisor accepted an SHC stockout for PHC action'],
+    ['supervisor','phc_marked_unavailable','PHC marked the request as not fulfillable'],
+    ['worker','phc_marked_unavailable','PHC cannot fulfil the request'],
+    ['worker','official_indent_reference_recorded','DPDMIS indent reference logged'],
+    ['supervisor','official_indent_reference_recorded','External DPDMIS indent reference recorded'],
+    ['worker','upstream_supply_receipt_recorded','Upstream supply was physically received at PHC'],
+    ['supervisor','upstream_supply_receipt_recorded','Upstream supply was physically received at PHC'],
+    ['worker','phc_handover_recorded','PHC handover recorded — ready for SHC receipt'],
+    ['supervisor','shc_collection_recorded','SHC confirmed collection of the PHC handover'],
+    ['storekeeper','shc_collection_recorded','SHC confirmed collection of the PHC handover'],
+    ['supervisor','shc_receipt_completed','SHC confirmed physical receipt'],
+    ['storekeeper','shc_receipt_completed','SHC confirmed physical receipt'],
+    ['supervisor','shc_partial_receipt_recorded','SHC recorded a partial physical receipt'],
+    ['storekeeper','shc_partial_receipt_recorded','SHC recorded a partial physical receipt'],
+    ['supervisor','shc_discrepancy_recorded','SHC flagged a receipt discrepancy'],
+    ['storekeeper','shc_discrepancy_recorded','SHC logged a receipt discrepancy'],
+    ['worker','case_closed','Stockout case resolved and closed'],
+    ['storekeeper','case_closed','Stockout case resolved and closed']
+  ];
+  for(const [role,action,expected] of rows)assert.equal(messageFor(role,{action},'stockout'),expected,role+':'+action);
+  assert.equal(messageFor('supervisor',{action:'phc_availability_observed',quantity:24},'stockout'),'Storekeeper recorded a PHC availability observation');
+  assert.equal(messageFor('supervisor',{action:'phc_availability_observed',quantity:0},'stockout'),'Storekeeper marked zero physical availability at PHC');
+  assert.equal(messageFor('worker',{action:'phc_handover_recorded',quantity:60},'stockout',{requested_quantity:100}),'PHC recorded a partial handover for your request');
+  assert.equal(messageFor('worker',{action:'phc_handover_recorded',quantity:100},'stockout',{requested_quantity:100}),'PHC handover recorded — ready for SHC receipt');
+});
+test('notification normalization deduplicates repeated events by stable event id',()=>{
+  const event={id:'same-event',actor_user_id:'supervisor',action:'phc_acknowledged',created_at:'2026-12-08T08:00:00Z'};
+  const rows=normalizeEvents({role:'worker',profileId:'worker-1',cases:[{id:'c1',medicine_name:'Amlodipine',stockout_case_events:[event,event]}]});
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].id,'stockout:same-event');
+});
