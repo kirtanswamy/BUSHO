@@ -22,6 +22,20 @@ test('blocks email, mobile, Aadhaar-like and PAN-like identifiers', () => {
   }
 });
 
+test('blocks labeled patient and beneficiary names plus UHID, MRN and ABHA references', () => {
+  for (const value of [
+    'Patient name: Ramesh Kumar',
+    'Beneficiary ID: BEN-908172',
+    'UHID: BUSHO-REC-12345',
+    'MRN #HOSP-123456',
+    'ABHA: ABHA-123456789'
+  ]) {
+    const result = notes.validate(value);
+    assert.equal(result.ok, false, value);
+    assert.match(result.reason, /Remove/);
+  }
+});
+
 test('enforces the short-note length limit', () => {
   const result = notes.validate('x'.repeat(notes.MAX_NOTE_LENGTH + 1));
   assert.equal(result.ok, false);
