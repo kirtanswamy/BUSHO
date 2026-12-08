@@ -332,6 +332,18 @@
       const unit = String(input.quantityUnit || '').trim();
       const requested = Number(input.requestedQuantity);
       const reported = Number(input.reportedQuantity);
+      const workerNote = String(input.note || '').trim();
+      if (workerNote) {
+        const noteTools = root?.BUSHO_FRONTLINE_NOTE_TOOLS;
+        if (!noteTools || typeof noteTools.validate !== 'function') {
+          throw new Error('Frontline note screening is unavailable. Refresh the worker portal before submitting.');
+        }
+        const screened = noteTools.validate(workerNote);
+        if (!screened.ok) throw new Error(screened.reason);
+        if (input.workerNoteConfirmedNoPII !== true) {
+          throw new Error('Worker confirmation is required before saving a frontline operational note.');
+        }
+      }
       if (!medicineName || !medicineStrengthForm || !unit || !Number.isFinite(requested) || requested <= 0 ||
           !Number.isFinite(reported) || reported < 0) {
         throw new Error('Enter a medicine name, a non-negative observed quantity, a positive requested quantity and a unit.');
@@ -350,7 +362,7 @@
           quantity_unit: unit,
           observation_source: input.observationSource || 'physical_count',
           observed_at: input.observedAt || new Date(now()).toISOString(),
-          worker_note: String(input.note || '').trim() || null,
+          worker_note: workerNote || null,
           status: 'submitted_to_phc',
           data_mode: context.link.data_mode
         },
