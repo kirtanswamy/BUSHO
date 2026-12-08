@@ -195,11 +195,31 @@
       event.preventDefault();
       if (!client || !context?.phc) return;
       const data = new FormData(form);
+      const note = String(data.get('note') || '').trim();
+      const noteTools = root.BUSHO_FRONTLINE_NOTE_TOOLS;
+      const noteFeedback = $('#stockout-note-feedback');
+      if (!noteTools || typeof noteTools.validate !== 'function') {
+        feedback('Frontline note screening is unavailable. Refresh the page before submitting.', true);
+        if (noteFeedback) noteFeedback.textContent = 'Note screening is unavailable. The stockout request was not submitted.';
+        return;
+      }
+      const screenedNote = noteTools.validate(note);
+      if (!screenedNote.ok) {
+        feedback(screenedNote.reason, true);
+        if (noteFeedback) noteFeedback.textContent = screenedNote.reason;
+        return;
+      }
+      if (screenedNote.value && !$('#stockout-note-consent')?.checked) {
+        const message = 'Confirm that this operational note contains no patient or personal identifiers.';
+        feedback(message, true);
+        if (noteFeedback) noteFeedback.textContent = message;
+        return;
+      }
       withBusy(async () => {
         await client.createStockoutCase({
           medicineName:data.get('medicineName'), medicineStrengthForm:data.get('medicineStrengthForm'), medicineSourceReference:data.get('medicineSourceReference'),
           reportedQuantity:data.get('reportedQuantity'), requestedQuantity:data.get('requestedQuantity'),
-          quantityUnit:data.get('quantityUnit'), observationSource:data.get('observationSource'), note:data.get('note')
+          quantityUnit:data.get('quantityUnit'), observationSource:data.get('observationSource'), note:screenedNote.value
         });
         form.reset();
         const observed = $('#stockout-observed'); if (observed) observed.value = '0';
