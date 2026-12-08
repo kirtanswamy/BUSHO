@@ -119,4 +119,8 @@ test('storekeeper portal exposes separate stockout workspace and keeps official 
  assert.match(js,/busho:authenticated/);assert.match(js,/busho:unauthenticated/);assert.match(js,/transitionPHCStorekeeperStockoutCase/);assert.match(js,/BUSHO does not submit it/);assert.match(js,/discrepancy_recorded:'SHC discrepancy recorded/);assert.match(js,/upstreamReceivedQuantity/);assert.match(js,/phcAvailableObservedAt/);assert.match(js,/data-action="availability"/);assert.match(js,/phcAvailableObservedAt/);assert.match(js,/data-action=\\?"availability/);
  assert.match(css,/\.phc-storekeeper-action/);assert.match(css,/\.storekeeper-facts/);
  assert.match(client,/listPHCStorekeeperStockoutCases/);assert.match(client,/transitionPHCStorekeeperStockoutCase/);
+ const overview=fs.readFileSync(path.join(root,'storekeeper-portal.js'),'utf8');
+ assert.match(overview,/phc_handover_recorded/);
+ assert.match(overview,/PHC → SHC handovers recorded/);
+ assert.match(overview,/Awaiting SHC physical receipt confirmation/);
 });
