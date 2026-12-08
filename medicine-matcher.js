@@ -59,7 +59,11 @@
     return best;
   }
   function quantityFor(text,hit){
-    const left=text.lastIndexOf(',',hit.start)+1,tail=text.slice(hit.end),offset=tail.search(/[,;.!?]|\band\b/i),right=offset<0?text.length:hit.end+offset;
+    const prefix=text.slice(0,hit.start),suffix=text.slice(hit.end);
+    const leftMatches=[...prefix.matchAll(/[,;.!?]|\band\b/gi)];
+    const left=leftMatches.length?leftMatches[leftMatches.length-1].index+leftMatches[leftMatches.length-1][0].length:0;
+    const rightMatch=/[,;.!?]|\band\b/i.exec(suffix);
+    const right=rightMatch?hit.end+rightMatch.index:text.length;
     const clause=text.slice(left,right),match=new RegExp('(\\d+(?:\\.\\d+)?)\\s*('+UNIT+')','i').exec(clause);
     return match?{quantity:match[1],unit:match[2].toLowerCase(),sourcePhrase:clause.trim()}:{quantity:'',unit:'',sourcePhrase:clause.trim()};
   }
