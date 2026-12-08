@@ -97,12 +97,14 @@ document.addEventListener('busho:authenticated', event => {
   if (!userId) return;
   activeAuthUserId = userId;
   state = loadState(userId);
+  if (frontlineNoteConsent) frontlineNoteConsent.checked = false;
   renderAll();
 });
 
 document.addEventListener('busho:unauthenticated', () => {
   activeAuthUserId = null;
   state = initialState();
+  if (frontlineNoteConsent) frontlineNoteConsent.checked = false;
   renderAll();
 });
 
@@ -282,7 +284,7 @@ function renderDraftStatus() {
 
 function validationForDraft() { return state.draft.filter(item => item.confidence === 'review' && (!item.value.trim() || item.id === 'symptoms' && item.value === t('draft.symptomsUnclear') || item.id !== 'symptoms' && item.id !== 'clinical-status' && item.value === t('draft.quantityUnclear'))); }
 function validateFrontlineReportNote() {
-  const value = String(frontlineNoteInput?.value || state.frontlineNote || '').trim();
+  const value = String(frontlineNoteInput ? frontlineNoteInput.value : (state.frontlineNote || '')).trim();
   const tools = window.BUSHO_FRONTLINE_NOTE_TOOLS;
   if (!tools || typeof tools.validate !== 'function') throw new Error('Frontline note screening is unavailable. Refresh before submitting.');
   const result = tools.validate(value);
@@ -342,6 +344,7 @@ async function confirmReport() {
       languageCode: reportLanguageCode,
       draft: state.draft,
       frontlineNote: state.frontlineNote,
+      frontlineNoteConfirmed: !frontlineNote || Boolean(frontlineNoteConsent?.checked),
       onDraftCreated: async reportId => {
         if (activeAuthUserId !== submittingUserId || state !== submittingState) {
           throw new Error('The signed-in account changed before the draft checkpoint could be saved.');
@@ -359,6 +362,7 @@ async function confirmReport() {
     state.serverStatus = result.report.status;
     state.syncStatus = 'submitted';
     state.confirmed = true;
+    if (frontlineNoteConsent) frontlineNoteConsent.checked = false;
     renderAll();
     saveState();
     const postConfirm = document.getElementById('post-confirm');
@@ -583,11 +587,14 @@ if (frontlineNoteInput) {
 }
 document.addEventListener('click', event => {
   if (!event.target.closest('[data-go-view="new-report"]')) return;
-  if (!state.reportId) return;
-  // Starting a new report must never overwrite a saved draft or a returned report.
+  const hasUnsavedNote = Boolean(state.frontlineNote || frontlineNoteInput?.value || frontlineNoteConsent?.checked);
+  if (!state.reportId && !hasUnsavedNote) return;
+  // A new report starts with a clean note and a fresh, unchecked privacy confirmation.
   state = initialState();
   state.rawReport = '';
   state.reportLanguageCode = null;
+  if (frontlineNoteConsent) frontlineNoteConsent.checked = false;
+  if (frontlineNoteFeedback) frontlineNoteFeedback.textContent = 'This remains an unverified frontline signal, not a confirmed stock or clinical fact.';
   reportInput.value = '';
   messageText.textContent = t('worker.emptyReport');
   renderAll();
