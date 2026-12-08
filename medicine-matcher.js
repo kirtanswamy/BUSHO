@@ -15,10 +15,28 @@ const dedup=[];for(const item of found.sort((a,b)=>a.start-b.start||b.score-a.sc
 return dedup;}
 function clauseRange(text,start,end){const source=String(text),before=source.slice(0,start),after=source.slice(end),left=[...before.matchAll(/[,;.!?।॥]|\band\b|\bplus\b/gi)].at(-1),right=after.match(/[,;.!?।॥]|\band\b|\bplus\b/i),from=left?left.index+left[0].length:0,to=right?end+right.index:source.length;return{start:from,end:to,text:source.slice(from,to).trim()};}
 const STOCK_UNITS='strips?|tablets?|tabs?|capsules?|caps?|sachets?|packets?|bottles?|vials?|tubes?|packs?|ampoules?|units?|गोलियाँ|गोलियां|गोली|पत्ते|पैकेट|कैप्सूल|शीशियाँ|बोतलें|மாத்திரைகள்|மாத்திரை|மருந்துப்பொட்டிகள்|మాత్రలు|టాబ్లెట్లు|ప్యాకెట్లు';
-const STRENGTH_UNITS='mg|mcg|µg|ug|g|gm|gram|grams|ml|mL|iu|units per ml';
-function quantityAndUnit(clause,mentionIndex){const units=new RegExp('(?:^|[^\\p{L}\\p{N}])(\\d+(?:\\.\\d+)?)\\s*('+STOCK_UNITS+')(?=$|[^\\p{L}\\p{N}])','giu'),matches=[...String(clause).matchAll(units)];if(matches.length){matches.sort((a,b)=>Math.abs(a.index-mentionIndex)-Math.abs(b.index-mentionIndex));return{quantity:matches[0][1],unit:matches[0][2]};}
-const numbers=[...String(clause).matchAll(/\d+(?:\.\d+)?/g)].filter(m=>{const after=String(clause).slice(m.index+m[0].length).match(/^\s*([^\s,;.!?।॥]+)/)?.[1]||'';return !new RegExp('^(?:'+STRENGTH_UNITS+')$','i').test(after);});
-numbers.sort((a,b)=>Math.abs(a.index-mentionIndex)-Math.abs(b.index-mentionIndex));const nearest=numbers[0];return nearest&&Math.abs(nearest.index-mentionIndex)<=30?{quantity:nearest[0],unit:''}:{quantity:'',unit:''};}
+const STRENGTH_UNITS='mg|mcg|µg|ug|g|gm|gram|grams|ml|iu|units per ml';
+function quantityAndUnit(clause,mentionIndex){
+ const source=String(clause||''),numbers=[...source.matchAll(/\d+(?:\.\d+)?/g)],candidates=[];
+ const stockPattern=new RegExp('(^|[^\\p{L}\\p{N}])('+STOCK_UNITS+')(?=$|[^\\p{L}\\p{N}])','iu');
+ const strengthPattern=new RegExp('^\\s*(?:'+STRENGTH_UNITS+')(?![\\p{L}\\p{N}])','iu');
+ for(const number of numbers){
+  const after=source.slice(number.index+number[0].length);
+  if(strengthPattern.test(after))continue;
+  const boundary=after.search(/[,;.!?।॥]|\\band\\b|\\bplus\\b/i);
+  const clauseAfter=boundary<0?after:after.slice(0,boundary);
+  const unitMatch=stockPattern.exec(clauseAfter);
+  if(unitMatch)candidates.push({quantity:number[0],unit:unitMatch[2],index:number.index,distance:Math.abs(number.index-mentionIndex)});
+ }
+ candidates.sort((a,b)=>a.distance-b.distance||a.index-b.index);
+ if(candidates.length)return{quantity:candidates[0].quantity,unit:candidates[0].unit};
+ const remaining=numbers.filter(number=>{
+  const after=source.slice(number.index+number[0].length);
+  return !strengthPattern.test(after);
+ }).sort((a,b)=>Math.abs(a.index-mentionIndex)-Math.abs(b.index-mentionIndex));
+ const nearest=remaining[0];
+ return nearest&&Math.abs(nearest.index-mentionIndex)<=30?{quantity:nearest[0],unit:''}:{quantity:'',unit:''};
+}
 function extractMentions(text,catalog){const source=String(text||'');return locateMedicineMentions(source,catalog).map(hit=>{const range=clauseRange(source,hit.start,hit.end),relative=Math.max(0,range.text.indexOf(hit.matched)),parsed=quantityAndUnit(range.text,relative),strengthMatch=range.text.match(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|µg|ug|g|gm|ml|iu)\b/i),reportedStrength=strengthMatch?strengthMatch[0].replace(/\s+/g,' ').trim():'',medicine=hit.medicine,correction=normalize(hit.matched)!==normalize(hit.matchedAlias);const knownStrength=normalize(medicine.strength||'');const strengthMismatch=Boolean(reportedStrength&&knownStrength&&!knownStrength.split(/[\/|,]/).some(value=>normalize(value)===normalize(reportedStrength)));return{medicine,medicineCode:medicine.reference_code,name:medicine.generic_name,mentionedAs:hit.matched,matchedAlias:hit.matchedAlias,quantity:parsed.quantity,unit:parsed.unit,strength:medicine.strength||'',reportedStrength,reportedDosageForm:medicine.dosage_form||'',category:medicine.category,referenceStatus:medicine.reference_status,sourceReference:medicine.source_reference,referenceCode:medicine.reference_code,sourcePhrase:range.text,score:hit.score,confidence:confidence(hit.score),corrected:correction,correction:correction?{from:hit.matched,to:medicine.generic_name}:null,needsStrengthReview:!medicine.strength||strengthMismatch,needsUnitReview:!parsed.unit,reviewRequired:true,notOfficialCode:medicine.is_official_code!==true};});}
 function resolve(query,catalog){const hits=suggest(query,catalog);if(!hits.length)return{status:'no_match',candidates:[]};const best=hits[0],near=hits.filter(x=>x.score>=best.score-.025),variants=[...new Set(near.map(x=>x.medicine.generic_name+'|'+(x.medicine.strength||'')+'|'+(x.medicine.dosage_form||'')))];if(variants.length>1)return{status:'ambiguous',candidates:near.slice(0,5)};return{status:best.confidence==='exact'?'exact':'suggestion',candidates:[best]};}
 return Object.freeze({normalize,phonetic,damerauLevenshtein,trigramSimilarity,score,confidence,rankCandidates,suggest,locateMedicineMentions,extractMentions,resolve});
