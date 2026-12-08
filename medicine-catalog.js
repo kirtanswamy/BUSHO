@@ -52,7 +52,7 @@ const entries=[
       "glimeperide"
 
     ],
-    "typo_aliases": ["glimepride","glimipiride","glimepirde"]
+    "typo_aliases": ["glimepride","glimipiride","glimepirde"],
     "hindi_label": "ग्लिमेपिराइड 2 मि.ग्रा.",
     "source_reference": "Chhattisgarh EDL 2025 · Annexure 4 (PHC-AAM/UPHC) · item 128 · printed page 51",
     "reference_status": "reference_only",
@@ -73,7 +73,7 @@ const entries=[
       "vogli"
 
     ],
-    "typo_aliases": ["voglibos","vogliboze","woglibose"]
+    "typo_aliases": ["voglibos","vogliboze","woglibose"],
     "hindi_label": "वोग्लिबोज़",
     "source_reference": "Not found in the supplied 278-row CG EDL 2025 transcription. Candidate added for typo-aware extraction only; verify against an authorised state medicine master.",
     "reference_status": "candidate_pending_review",
