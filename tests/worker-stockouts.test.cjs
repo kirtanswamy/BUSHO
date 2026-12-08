@@ -2,6 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const frontlineNoteTools = require('../frontline-note-tools.js');
+globalThis.BUSHO_FRONTLINE_NOTE_TOOLS = frontlineNoteTools;
 const { createClient } = require('../supabase-client.js');
 
 function makeStorage() {
@@ -40,7 +42,7 @@ test('worker stockout submission uses only the current verified parent-PHC link 
   };
   const client=signedInClient(fetch);
   const result=await client.createStockoutCase({medicineName:'Synthetic medicine',medicineStrengthForm:'5 mg tablet',medicineSourceReference:'DEMO-001',
-    reportedQuantity:0,requestedQuantity:50,quantityUnit:'tablets',observationSource:'physical_count',note:'Synthetic fixture'});
+    reportedQuantity:0,requestedQuantity:50,quantityUnit:'tablets',observationSource:'physical_count',note:'Synthetic fixture',workerNoteConfirmedNoPII:true});
   assert.equal(result.id,'case-1');
   const post=calls.find(call=>call.options.method==='POST');
   const payload=JSON.parse(post.options.body);
@@ -52,6 +54,44 @@ test('worker stockout submission uses only the current verified parent-PHC link 
   assert.equal(payload.requested_quantity,50);
   assert.equal(payload.data_mode,'synthetic_demo');
   assert.equal(payload.status,'submitted_to_phc');
+  assert.equal(payload.worker_note,'Synthetic fixture');
+});
+
+
+test('stockout note cannot be saved without explicit no-PII confirmation', async () => {
+  const calls=[];
+  const client=signedInClient(async (url,options={})=>{
+    calls.push({url,options});
+    if(url.includes('/rest/v1/profiles?')) return jsonResponse([{id:'auth-worker',role:'worker',status:'active'}]);
+    if(url.includes('/rest/v1/workers?')) return jsonResponse([{id:'worker-row',auth_user_id:'auth-worker',facility_id:'shc-1',is_active:true,facilities:{name:'Synthetic SHC'}}]);
+    if(url.includes('/rest/v1/facility_service_links?')) return jsonResponse([{id:'link-1',shc_facility_id:'shc-1',phc_facility_id:'phc-1',verification_status:'verified',data_mode:'synthetic_demo',effective_from:'2026-01-01',effective_until:null}]);
+    if(url.includes('/rest/v1/facilities?id=eq.phc-1')) return jsonResponse([{id:'phc-1',name:'Synthetic PHC',facility_type:'phc',is_synthetic:true}]);
+    throw new Error('Unexpected request: '+url);
+  });
+  await assert.rejects(client.createStockoutCase({
+    medicineName:'Synthetic medicine',medicineStrengthForm:'5 mg tablet',
+    reportedQuantity:0,requestedQuantity:5,quantityUnit:'tablets',
+    note:'The PHC register was reconciled during the morning round.'
+  }),/confirmation is required/i);
+  assert.equal(calls.some(call=>call.options.method==='POST'),false);
+});
+
+test('stockout client rejects identifier-like notes before creating a case', async () => {
+  const calls=[];
+  const client=signedInClient(async (url,options={})=>{
+    calls.push({url,options});
+    if(url.includes('/rest/v1/profiles?')) return jsonResponse([{id:'auth-worker',role:'worker',status:'active'}]);
+    if(url.includes('/rest/v1/workers?')) return jsonResponse([{id:'worker-row',auth_user_id:'auth-worker',facility_id:'shc-1',is_active:true,facilities:{name:'Synthetic SHC'}}]);
+    if(url.includes('/rest/v1/facility_service_links?')) return jsonResponse([{id:'link-1',shc_facility_id:'shc-1',phc_facility_id:'phc-1',verification_status:'verified',data_mode:'synthetic_demo',effective_from:'2026-01-01',effective_until:null}]);
+    if(url.includes('/rest/v1/facilities?id=eq.phc-1')) return jsonResponse([{id:'phc-1',name:'Synthetic PHC',facility_type:'phc',is_synthetic:true}]);
+    throw new Error('Unexpected request: '+url);
+  });
+  await assert.rejects(client.createStockoutCase({
+    medicineName:'Synthetic medicine',medicineStrengthForm:'5 mg tablet',
+    reportedQuantity:0,requestedQuantity:5,quantityUnit:'tablets',
+    note:'Call 9876543210 about this stockout',workerNoteConfirmedNoPII:true
+  }),/Remove/);
+  assert.equal(calls.some(call=>call.options.method==='POST'),false);
 });
 
 test('worker stockout submission refuses to guess a parent PHC when no verified relationship exists', async () => {
