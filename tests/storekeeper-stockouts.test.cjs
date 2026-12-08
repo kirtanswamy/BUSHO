@@ -6,10 +6,53 @@ const {createClient}=require('../supabase-client.js');
 function storage(){const m=new Map();return{getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)};}
 function response(value,status=200){return{ok:status>=200&&status<300,status,headers:{get:()=> 'application/json'},json:async()=>value,text:async()=>JSON.stringify(value)};}
 function clientFor(fetch){const s=storage();s.setItem('busho-auth-session-v1',JSON.stringify({access_token:'token',refresh_token:'refresh',expires_at:1800003000,user:{id:'storekeeper-1'}}));return createClient({url:'https://demo.supabase.co',publishableKey:'sb_publishable_demo_key',fetch,storage:s,now:()=>1800000000000});}
-function fakeFetch(calls,role='storekeeper'){return async(url,options={})=>{calls.push({url,options});if(url.includes('/rest/v1/profiles?'))return response([{id:'storekeeper-1',role,status:'active'}]);if(url.includes('/rest/v1/stockout_cases?id=eq.case-1'))return response([{id:'case-1',status:JSON.parse(options.body||'{}').status}]);if(url.includes('/rest/v1/stockout_cases?'))return response([{id:'case-1',status:'phc_cannot_fulfil'}]);throw Error('Unexpected '+url);};}
+const PHC_A='11111111-1111-4111-8111-111111111111';
+const PHC_B='22222222-2222-4222-8222-222222222222';
+function fakeFetch(calls,role='storekeeper',assignments=[{id:'assignment-1',facility_id:PHC_A,assignment_role:'storekeeper',facilities:{id:PHC_A,name:'Synthetic PHC A',facility_type:'phc'}}]){
+ return async(url,options={})=>{
+  calls.push({url,options});
+  if(url.includes('/rest/v1/profiles?'))return response([{id:'storekeeper-1',role,status:'active'}]);
+  if(url.includes('/rest/v1/user_facility_assignments?'))return response(assignments);
+  if(url.includes('/rest/v1/stockout_cases?id=eq.case-1'))return response([{id:'case-1',phc_facility_id:PHC_A,status:JSON.parse(options.body||'{}').status}]);
+  if(url.includes('/rest/v1/stockout_cases?'))return response([
+   {id:'case-1',phc_facility_id:PHC_A,status:'phc_cannot_fulfil'},
+   {id:'case-out-of-scope',phc_facility_id:PHC_B,status:'accepted_for_phc_action'}
+  ]);
+  throw Error('Unexpected '+url);
+ };
+}
 
-test('PHC storekeeper can list assigned stockout cases through authenticated RLS endpoint',async()=>{
- const calls=[],c=clientFor(fakeFetch(calls));const rows=await c.listPHCStorekeeperStockoutCases();assert.equal(rows[0].id,'case-1');assert.match(calls[1].url,/stockout_case_events/);assert.equal(calls[1].options.headers.Authorization,'Bearer token');
+test('PHC storekeeper resolves assigned PHCs before querying stockouts and filters returned rows',async()=>{
+ const calls=[],c=clientFor(fakeFetch(calls));const rows=await c.listPHCStorekeeperStockoutCases();
+ assert.deepEqual(rows.map(row=>row.id),['case-1']);
+ assert.match(calls[1].url,/user_facility_assignments/);
+ assert.match(calls[2].url,/phc_facility_id=in\.\(/);
+ assert.match(calls[2].url,new RegExp(PHC_A));
+ assert.doesNotMatch(calls[2].url,new RegExp(PHC_B));
+ assert.match(calls[2].url,/stockout_case_events/);
+ assert.equal(calls[2].options.headers.Authorization,'Bearer token');
+});
+
+test('storekeeper with no active PHC assignment receives an empty result without a stockout query',async()=>{
+ const calls=[],c=clientFor(fakeFetch(calls,'storekeeper',[]));
+ const rows=await c.listPHCStorekeeperStockoutCases();
+ assert.deepEqual(rows,[]);
+ assert.ok(calls.some(call=>call.url.includes('/rest/v1/user_facility_assignments?')));
+ assert.equal(calls.some(call=>call.url.includes('/rest/v1/stockout_cases?')),false);
+});
+
+test('storekeeper stockout query spans every assigned PHC but no unassigned PHC',async()=>{
+ const assignments=[
+  {id:'assignment-a',facility_id:PHC_A,assignment_role:'storekeeper',facilities:{id:PHC_A,name:'PHC A',facility_type:'phc'}},
+  {id:'assignment-b',facility_id:PHC_B,assignment_role:'storekeeper',facilities:{id:PHC_B,name:'PHC B',facility_type:'phc'}},
+  {id:'assignment-shc',facility_id:'33333333-3333-4333-8333-333333333333',assignment_role:'storekeeper',facilities:{facility_type:'shc'}}
+ ];
+ const calls=[],c=clientFor(fakeFetch(calls,'storekeeper',assignments));
+ await c.listPHCStorekeeperStockoutCases();
+ const query=calls.find(call=>call.url.includes('/rest/v1/stockout_cases?'));
+ assert.match(query.url,new RegExp(PHC_A));
+ assert.match(query.url,new RegExp(PHC_B));
+ assert.doesNotMatch(query.url,/33333333-3333-4333-8333-333333333333/);
 });
 
 test('non-storekeeper cannot access storekeeper stockout listing or action',async()=>{
