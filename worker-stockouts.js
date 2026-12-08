@@ -57,17 +57,28 @@
     if (submit) submit.disabled = !parent || busy;
   }
   function caseActionForm(row) {
-    if (row.status === 'phc_handover_recorded') {
-      return '<form class="stockout-action-form" data-case-form="collect" data-case-id="' + esc(row.id) + '">' +
-        '<label>Collection reference <input name="reference" required maxlength="120" placeholder="PHC issue / collection register ref"></label>' +
-        '<button class="btn btn-secondary" type="submit">Confirm SHC collection</button></form>';
-    }
-    if (['collected_by_shc','partially_received_at_shc','discrepancy_recorded','no_receipt_recorded'].includes(row.status)) {
+    if (row.status === 'phc_handover_recorded' ||
+        ['collected_by_shc','partially_received_at_shc','discrepancy_recorded','no_receipt_recorded'].includes(row.status)) {
+      const handover = Number(row.phc_handover_quantity || 0);
+      const previous = Number(row.shc_received_quantity || 0);
+      const needsCollection = row.status === 'phc_handover_recorded';
+      const zeroAllowed = previous === 0 && ['phc_handover_recorded','collected_by_shc'].includes(row.status);
       return '<form class="stockout-action-form" data-case-form="receipt" data-case-id="' + esc(row.id) + '">' +
-        '<label>Cumulative quantity physically received (enter 0 if none) <input name="quantity" type="number" min="0" step="0.01" required value="' +
-        esc(row.shc_received_quantity ?? 0) + '"></label><label>Receipt / no-receipt reference <input name="reference" required maxlength="120" placeholder="SHC receipt register ref"></label>' +
-        '<label>Discrepancy / no-receipt explanation (required when zero or short) <input name="discrepancy" maxlength="500"></label>' +
-        '<button class="btn btn-secondary" type="submit">Record physical receipt</button></form>';
+        '<h4>Confirm Collection &amp; Physical Receipt</h4>' +
+        (needsCollection
+          ? '<label>PHC collection / issue reference <input name="collectionReference" required maxlength="120" placeholder="PHC issue register reference"></label>'
+          : '<p class="muted-copy">Collection recorded · ' + esc(row.shc_collection_reference || 'Reference not available') + '</p>') +
+        '<label>Receipt outcome<select name="outcome" required>' +
+          '<option value="full">Full receipt</option>' +
+          '<option value="partial">Partial receipt</option>' +
+          '<option value="discrepancy">Discrepancy / short receipt</option>' +
+          (zeroAllowed ? '<option value="zero">Zero physical receipt</option>' : '') +
+        '</select></label>' +
+        '<label>Cumulative quantity physically received<input name="quantity" type="number" min="0" step="0.01" max="' + esc(handover) + '" required value="' + esc(previous) + '"></label>' +
+        '<label>SHC receipt / register reference<input name="reference" required maxlength="120" placeholder="SHC receipt register reference"></label>' +
+        '<label>Discrepancy / zero-receipt reason <textarea name="discrepancy" rows="2" maxlength="500" placeholder="Required for discrepancy or zero receipt; do not include patient information."></textarea></label>' +
+        '<small>PHC handover: ' + esc(handover) + ' ' + esc(row.quantity_unit) + ' · previously recorded at SHC: ' + esc(previous) + ' ' + esc(row.quantity_unit) + '. Use cumulative physical quantities; BUSHO preserves each receipt event.</small>' +
+        '<button class="btn btn-secondary" type="submit">Save receipt outcome</button></form>';
     }
     if (row.status === 'clarification_requested') {
       return '<form class="stockout-action-form" data-case-form="resubmit" data-case-id="' + esc(row.id) + '">' +
@@ -202,26 +213,64 @@
     const data = new FormData(form);
     const id = form.dataset.caseId;
     withBusy(async () => {
-      if (form.dataset.caseForm === 'collect') {
-        await client.transitionMyStockoutCase({id,status:'collected_by_shc',shc_collection_reference:String(data.get('reference')).trim(),shc_collected_at:new Date().toISOString()});
-      } else if (form.dataset.caseForm === 'receipt') {
-        const row = cases.find(item => item.id === id);
-        const qty = Number(data.get('quantity'));
-        const handover = Number(row?.phc_handover_quantity);
-        const previous=Number(row?.shc_received_quantity || 0);
-        if (!Number.isFinite(qty) || qty < 0 || qty > handover) throw new Error('Enter a cumulative receipt from zero up to the PHC handover quantity.');
-        const discrepancy=String(data.get('discrepancy')||'').trim();
-        if(qty===0){
-          if(row?.status!=='collected_by_shc'||previous!==0) throw new Error('A zero-receipt outcome can only be recorded once, immediately after SHC collection.');
-          if(!discrepancy) throw new Error('Explain why no stock was physically received.');
-        } else {
-          if(qty<=previous) throw new Error('Cumulative receipt must be greater than the previously recorded quantity.');
-          if(discrepancy && qty>=handover) throw new Error('A quantity discrepancy must be recorded against a short receipt. If the full handover quantity arrived, record it as fully received.');
+      if (form.dataset.caseForm === 'receipt') {
+        let row = cases.find(item => item.id === id);
+        if (!row) throw new Error('This stockout case is no longer in your assigned SHC view. Refresh and try again.');
+
+        // Preserve the existing two-event audit trail: collection is saved first,
+        // then the selected physical receipt outcome is recorded against the case.
+        if (row.status === 'phc_handover_recorded') {
+          const collectionReference = String(data.get('collectionReference') || '').trim();
+          if (!collectionReference) throw new Error('A PHC collection reference is required.');
+          await client.transitionMyStockoutCase({
+            id,
+            status: 'collected_by_shc',
+            shc_collection_reference: collectionReference,
+            shc_collected_at: new Date().toISOString()
+          });
+          await refresh();
+          row = cases.find(item => item.id === id);
+          if (!row || row.status !== 'collected_by_shc') {
+            throw new Error('Collection was recorded, but the latest case state could not be confirmed. Refresh before recording the receipt.');
+          }
         }
-        const receipt={id,status:qty===0?'no_receipt_recorded':(discrepancy?'discrepancy_recorded':(qty===handover?'received_at_shc':'partially_received_at_shc')),
-          shc_received_quantity:qty,shc_receipt_reference:String(data.get('reference')).trim(),
-          shc_received_at:new Date().toISOString()};
-        if(discrepancy)receipt.discrepancy_note=discrepancy;
+
+        const outcome = String(data.get('outcome') || '');
+        const qty = Number(data.get('quantity'));
+        const handover = Number(row.phc_handover_quantity);
+        const previous = Number(row.shc_received_quantity || 0);
+        const reference = String(data.get('reference') || '').trim();
+        const discrepancy = String(data.get('discrepancy') || '').trim();
+        if (!['full','partial','discrepancy','zero'].includes(outcome)) throw new Error('Choose a physical receipt outcome.');
+        if (!Number.isFinite(qty) || qty < 0 || qty > handover) throw new Error('Enter a cumulative physical receipt from zero up to the PHC handover quantity.');
+        if (!reference) throw new Error('An SHC receipt/register reference is required.');
+        if (outcome === 'zero') {
+          if (previous !== 0 || qty !== 0 || row.status !== 'collected_by_shc') {
+            throw new Error('Zero receipt is only valid immediately after collection when no units have previously been received.');
+          }
+          if (!discrepancy) throw new Error('A written reason is mandatory for zero physical receipt.');
+        } else {
+          if (qty <= previous) throw new Error('Cumulative receipt must be greater than the previously recorded quantity.');
+          if (outcome === 'full' && qty !== handover) throw new Error('Full receipt must equal the PHC handover quantity.');
+          if (outcome === 'partial' && qty >= handover) throw new Error('Partial receipt must be less than the PHC handover quantity.');
+          if (outcome === 'discrepancy') {
+            if (qty >= handover) throw new Error('A discrepancy must record a positive short receipt below the PHC handover quantity.');
+            if (!discrepancy) throw new Error('A written discrepancy reason is mandatory for supervisor resolution.');
+          }
+        }
+
+        const receiptStatus = outcome === 'zero' ? 'no_receipt_recorded'
+          : outcome === 'full' ? 'received_at_shc'
+          : outcome === 'discrepancy' ? 'discrepancy_recorded'
+          : 'partially_received_at_shc';
+        const receipt = {
+          id,
+          status: receiptStatus,
+          shc_received_quantity: qty,
+          shc_receipt_reference: reference,
+          shc_received_at: new Date().toISOString()
+        };
+        if (discrepancy) receipt.discrepancy_note = discrepancy;
         await client.transitionMyStockoutCase(receipt);
       } else if (form.dataset.caseForm === 'resubmit') {
         await client.transitionMyStockoutCase({id,status:'resubmitted',worker_note:String(data.get('note')).trim()});
