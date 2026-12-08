@@ -193,7 +193,42 @@ function conditionPatientCount(report,match){const clause=reportClause(report,ma
 function makeExtraction() {
   const report = normalizeDigits(reportInput.value.trim());
   if (!report) { showToast(t('worker.toast.empty')); reportInput.focus(); return; }
-  const medicines = catalogMatches(report, MEDICINE_CATALOG).map(match => ({ name: match.name, mentionedAs: match.alias, ...medicineQuantity(report, match) }));
+  const matcher = typeof window !== 'undefined' ? window.BUSHO_MEDICINE_MATCHER : null;
+  const catalogue = typeof window !== 'undefined' ? window.BUSHO_MEDICINE_CATALOG : null;
+  const medicines = matcher && catalogue && Array.isArray(catalogue.entries)
+    ? matcher.extractMentions(report, catalogue.entries).map(match => ({
+        name: match.name,
+        genericName: match.name,
+        mentionedAs: match.mentionedAs,
+        quantity: match.quantity,
+        unit: match.unit,
+        stockStatus: match.quantity
+          ? (match.unit ? 'Quantity mentioned · verify' : 'Quantity found · unit needs review')
+          : 'Quantity not stated · clarify',
+        fuzzy: Boolean(match.corrected),
+        correctedFrom: match.corrected ? match.mentionedAs : '',
+        medicineCode: match.medicineCode,
+        referenceStatus: match.referenceStatus,
+        sourceReviewStatus: match.medicine.source_review_status || '',
+        referenceLabel: match.medicine.source_review_status === 'source_transcription_unreviewed'
+          ? 'Chhattisgarh EDL source transcription · authorised review pending'
+          : match.medicine.source_review_status === 'not_in_supplied_edl'
+            ? 'Candidate · not located in supplied CG EDL transcription'
+            : 'General reference candidate · verify against authorised medicine master',
+        sourceReference: match.sourceReference || '',
+        referenceStrength: match.strength || '',
+        reportedStrength: match.reportedStrength || '',
+        dosageForm: match.reportedDosageForm || '',
+        sourcePhrase: match.sourcePhrase || '',
+        notOfficialCode: match.notOfficialCode !== false,
+        needsStrengthReview: Boolean(match.needsStrengthReview),
+        needsUnitReview: Boolean(match.needsUnitReview)
+      }))
+    : catalogMatches(report, MEDICINE_CATALOG).map(match => ({
+        name: match.name,
+        mentionedAs: match.alias,
+        ...medicineQuantity(report, match)
+      }));
   const conditions = catalogMatches(report, DISEASE_CATALOG).map(match => ({ name: match.name, ...conditionPatientCount(report, match) }));
   const makeTable = (id, kind, icon, label, rows) => ({
     id, kind, icon, label, rows, value: JSON.stringify(rows), confidence: 'review',
@@ -218,7 +253,7 @@ function renderExtraction() {
   const input=(value,table,row,key,label,type='text')=>`<input class="clinical-edit-input" data-table="${table}" data-row="${row}" data-key="${key}" aria-label="${label}" type="${type}" value="${escapeHtml(value??'')}">`;
   const diseaseRows=diseaseItem.rows||[], medicineRows=medicineItem.rows||[];
   const d=diseaseRows.map((r,i)=>`<tr><td><span class="clinical-item-name"><span class="clinical-mini-icon">✚</span>${input(r.name,'disease-table',i,'name','Condition')}</span></td><td>${input(r.patients,'disease-table',i,'patients','Patient count','number')}</td><td><span class="clinical-status">${escapeHtml(r.countStatus||'Needs review')}</span></td><td><button type="button" class="clinical-remove" data-remove-table="disease-table" data-remove-row="${i}">Remove</button></td></tr>`).join('');
-  const m=medicineRows.map((r,i)=>`<tr><td><span class="clinical-item-name"><span class="clinical-mini-icon medicine">Rx</span>${input(r.name,'medicine-table',i,'name','Medicine')}</span><small class="clinical-alias">Heard as: ${escapeHtml(r.mentionedAs||r.name)}${r.fuzzy?' · possible spelling correction':''}</small></td><td>${input(r.quantity,'medicine-table',i,'quantity','Quantity','number')}</td><td>${input(r.unit,'medicine-table',i,'unit','Unit')}</td><td><span class="clinical-status">${escapeHtml(r.stockStatus||'Needs review')}</span></td><td><button type="button" class="clinical-remove" data-remove-table="medicine-table" data-remove-row="${i}">Remove</button></td></tr>`).join('');
+  const m=medicineRows.map((r,i)=>`<tr><td><span class="clinical-item-name"><span class="clinical-mini-icon medicine">Rx</span>${input(r.name,'medicine-table',i,'name','Medicine')}</span><small class="clinical-alias">Heard as: ${escapeHtml(r.mentionedAs||r.name)}</small>${r.fuzzy?'<span class="clinical-correction-pill">Corrected from “'+escapeHtml(r.correctedFrom||r.mentionedAs)+'” to “'+escapeHtml(r.genericName||r.name)+'” · review</span>':''}${r.reportedStrength?'<small class="clinical-alias">Reported strength: '+escapeHtml(r.reportedStrength)+' · verify</small>':(r.referenceStrength?'<small class="clinical-alias">Reference strength: '+escapeHtml(r.referenceStrength)+' · confirm from pack</small>':'')}${r.medicineCode?'<small class="clinical-alias">'+escapeHtml(r.medicineCode)+' · '+escapeHtml(r.referenceLabel||'Reference candidate · verification pending')+'</small>':''}${r.sourceReference?'<small class="clinical-alias">Source: '+escapeHtml(r.sourceReference)+'</small>':''}</td><td>${input(r.quantity,'medicine-table',i,'quantity','Quantity','number')}</td><td>${input(r.unit,'medicine-table',i,'unit','Unit')}</td><td><span class="clinical-status">${escapeHtml(r.stockStatus||'Needs review')}</span></td><td><button type="button" class="clinical-remove" data-remove-table="medicine-table" data-remove-row="${i}">Remove</button></td></tr>`).join('');
   extractionList.innerHTML=`<div class="clinical-summary"><span><strong>${diseaseRows.length}</strong> conditions</span><span><strong>${medicineRows.length}</strong> medicines</span><span class="clinical-review-hint">Review and correct before confirming</span></div><section class="clinical-result-section"><div class="clinical-result-heading"><div><span class="clinical-result-icon">✚</span><div><h4>Reported conditions</h4><p>Patient counts linked to each condition</p></div></div><button type="button" class="clinical-add" data-add-row="disease-table">＋ Add condition</button></div><div class="clinical-table-wrap"><table class="clinical-table"><thead><tr><th>Condition</th><th>Patients</th><th>Count status</th><th></th></tr></thead><tbody>${d||'<tr><td colspan="4" class="clinical-empty">No condition recognised. Add one manually.</td></tr>'}</tbody></table></div></section><section class="clinical-result-section"><div class="clinical-result-heading"><div><span class="clinical-result-icon">Rx</span><div><h4>Medicine stock</h4><p>Medicine names and reported quantities</p></div></div><button type="button" class="clinical-add" data-add-row="medicine-table">＋ Add medicine</button></div><div class="clinical-table-wrap"><table class="clinical-table medicine-table"><thead><tr><th>Medicine</th><th>Quantity</th><th>Unit</th><th>Stock status</th><th></th></tr></thead><tbody>${m||'<tr><td colspan="5" class="clinical-empty">No medicine recognised. Add one manually.</td></tr>'}</tbody></table></div></section><details class="clinical-source"><summary>Original field report · show source text</summary><p>${escapeHtml(sourceItem?.value||state.rawReport)}</p></details>`;
   extractionList.querySelectorAll('.clinical-edit-input').forEach(el=>el.addEventListener('change',()=>{const item=state.draft.find(x=>x.id===el.dataset.table),row=item?.rows?.[Number(el.dataset.row)];if(!row)return;row[el.dataset.key]=el.value;if(el.dataset.key==='patients')row.countStatus=el.value?'Worker corrected · verify':'Not stated · clarify';if(el.dataset.key==='quantity'||el.dataset.key==='unit')row.stockStatus=el.value?'Worker corrected · verify':'Quantity not stated · clarify';item.value=JSON.stringify(item.rows);saveState();}));
   extractionList.querySelectorAll('[data-add-row]').forEach(btn=>btn.addEventListener('click',()=>{const item=state.draft.find(x=>x.id===btn.dataset.addRow);if(!item)return;item.rows.push(item.id==='disease-table'?{name:'',patients:'',countStatus:'Not stated · clarify',sourcePhrase:'Manually added'}:{name:'',mentionedAs:'Manually added',quantity:'',unit:'',stockStatus:'Quantity not stated · clarify',sourcePhrase:'Manually added'});item.value=JSON.stringify(item.rows);saveState();renderExtraction();extractionList.querySelector(`[data-table="${item.id}"][data-row="${item.rows.length-1}"]`)?.focus();}));
