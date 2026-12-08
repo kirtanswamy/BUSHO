@@ -15,6 +15,14 @@
     'Antibiotic': 'ABX', 'Maternal & Child': 'MCH', 'Antimalarial': 'MAL',
     'Respiratory': 'RES', 'Topical & Emergency': 'EMR'
   };
+  const TYPO_ALIASES = {
+    'Glimepiride': ['glimepride','glimipiride','glimepirid','glimipride'],
+    'Voglibose': ['voglibos','vogliboze','woglibose'],
+    'Paracetamol': ['paracetmol','paracitamol','parasitamol'],
+    'Amlodipine': ['amlodepine','amlodipin'],
+    'Azithromycin': ['azitromicin'],
+    'Metformin': ['metformine']
+  };
   const rows = [];
   const counters = Object.create(null);
 
@@ -32,7 +40,7 @@
         dosage_form: variant.form,
         default_unit: variant.unit,
         category,
-        aliases: Object.freeze([name.toLowerCase(), ...(aliases || [])]),
+        aliases: Object.freeze([name.toLowerCase(), ...(aliases || [])]),\n        typo_aliases: Object.freeze((TYPO_ALIASES[name] || []).slice()),
         hindi_label: hindi || name,
         reference_status: status,
         reference_label: status === 'source_linked_unreviewed'
