@@ -1,23 +1,93 @@
 (function (root) {
   'use strict';
-  function messageFor(role,event,kind) {
-    const action=event.action||'',status=event.status_to||'',fields=event.metadata?.fields_changed||event.metadata?.changed_fields||[];
+  function messageFor(role,event,kind,caseItem) {
+    const action=event.action||'',status=event.status_to||'';
     if(kind==='stockout'){
       const map={
-        worker:{phc_acknowledged:'PHC acknowledged the stockout request',phc_clarification_requested:'PHC requested clarification',phc_accepted_for_action:'PHC accepted the request for action',phc_marked_unavailable:'PHC cannot fulfil the request',official_indent_reference_recorded:'DPDMIS indent reference logged',phc_handover_recorded:'PHC handover recorded — ready for SHC receipt'},
-        supervisor:{worker_submitted_to_phc:'New SHC stockout request submitted',worker_resubmitted:'Worker replied to a clarification request',shc_receipt_completed:'SHC confirmed physical receipt',shc_discrepancy_recorded:'SHC flagged a receipt discrepancy',shc_partial_receipt_recorded:'SHC recorded a partial receipt'},
-        storekeeper:{phc_accepted_for_action:'Supervisor accepted an SHC stockout for PHC action',shc_discrepancy_recorded:'SHC logged a receipt discrepancy'}
+        worker:{
+          phc_review_started:'PHC review started on your stockout request',
+          phc_acknowledged:'PHC acknowledged the stockout request',
+          phc_clarification_requested:'PHC requested clarification',
+          phc_accepted_for_action:'PHC accepted the request for action',
+          phc_marked_unavailable:'PHC cannot fulfil the request',
+          official_indent_reference_recorded:'DPDMIS indent reference logged',
+          upstream_supply_receipt_recorded:'Upstream supply was physically received at PHC',
+          phc_handover_recorded:'PHC handover recorded — ready for SHC receipt',
+          case_closed:'Stockout case resolved and closed',
+          case_cancelled:'Stockout case was cancelled'
+        },
+        supervisor:{
+          worker_submitted_to_phc:'New SHC stockout request submitted',
+          worker_resubmitted:'Worker replied to a clarification request',
+          phc_marked_unavailable:'PHC marked the request as not fulfillable',
+          official_indent_reference_recorded:'External DPDMIS indent reference recorded',
+          upstream_supply_receipt_recorded:'Upstream supply was physically received at PHC',
+          shc_collection_recorded:'SHC confirmed collection of the PHC handover',
+          shc_receipt_completed:'SHC confirmed physical receipt',
+          shc_partial_receipt_recorded:'SHC recorded a partial physical receipt',
+          shc_discrepancy_recorded:'SHC flagged a receipt discrepancy'
+        },
+        storekeeper:{
+          phc_accepted_for_action:'Supervisor accepted an SHC stockout for PHC action',
+          shc_collection_recorded:'SHC confirmed collection of the PHC handover',
+          shc_receipt_completed:'SHC confirmed physical receipt',
+          shc_partial_receipt_recorded:'SHC recorded a partial physical receipt',
+          shc_discrepancy_recorded:'SHC logged a receipt discrepancy',
+          case_closed:'Stockout case resolved and closed',
+          case_cancelled:'Stockout case was cancelled'
+        }
       };
+      if(role==='supervisor'&&action==='phc_availability_observed'){
+        return Number(event.quantity)===0
+          ?'Storekeeper marked zero physical availability at PHC'
+          :'Storekeeper recorded a PHC availability observation';
+      }
+      if(role==='worker'&&action==='phc_handover_recorded'){
+        const requested=Number(caseItem?.requested_quantity),handedOver=Number(event.quantity);
+        if(Number.isFinite(requested)&&requested>0&&Number.isFinite(handedOver)&&handedOver<requested)
+          return 'PHC recorded a partial handover for your request';
+      }
       if(map[role]?.[action])return map[role][action];
-      if(role==='worker')return map.worker[status]||'';
-      if(role==='supervisor')return ({submitted_to_phc:map.supervisor.worker_submitted_to_phc,resubmitted:map.supervisor.worker_resubmitted,received_at_shc:map.supervisor.shc_receipt_completed,discrepancy_recorded:map.supervisor.shc_discrepancy_recorded,partially_received_at_shc:map.supervisor.shc_partial_receipt_recorded})[status]||'';
-      if(role==='storekeeper')return ({accepted_for_phc_action:map.storekeeper.phc_accepted_for_action,discrepancy_recorded:map.storekeeper.shc_discrepancy_recorded})[status]||'';
-      return '';
+      const statusMap={
+        worker:{
+          under_phc_review:'PHC review started on your stockout request',
+          acknowledged_by_phc:'PHC acknowledged the stockout request',
+          clarification_requested:'PHC requested clarification',
+          accepted_for_phc_action:'PHC accepted the request for action',
+          phc_cannot_fulfil:'PHC cannot fulfil the request',
+          official_indent_submitted:'DPDMIS indent reference logged',
+          upstream_supply_received_at_phc:'Upstream supply was physically received at PHC',
+          phc_handover_recorded:'PHC handover recorded — ready for SHC receipt',
+          closed:'Stockout case resolved and closed',
+          cancelled:'Stockout case was cancelled'
+        },
+        supervisor:{
+          submitted_to_phc:'New SHC stockout request submitted',
+          resubmitted:'Worker replied to a clarification request',
+          phc_cannot_fulfil:'PHC marked the request as not fulfillable',
+          official_indent_submitted:'External DPDMIS indent reference recorded',
+          upstream_supply_received_at_phc:'Upstream supply was physically received at PHC',
+          collected_by_shc:'SHC confirmed collection of the PHC handover',
+          received_at_shc:'SHC confirmed physical receipt',
+          partially_received_at_shc:'SHC recorded a partial physical receipt',
+          discrepancy_recorded:'SHC flagged a receipt discrepancy'
+        },
+        storekeeper:{
+          accepted_for_phc_action:'Supervisor accepted an SHC stockout for PHC action',
+          collected_by_shc:'SHC confirmed collection of the PHC handover',
+          received_at_shc:'SHC confirmed physical receipt',
+          partially_received_at_shc:'SHC recorded a partial physical receipt',
+          discrepancy_recorded:'SHC logged a receipt discrepancy',
+          closed:'Stockout case resolved and closed',
+          cancelled:'Stockout case was cancelled'
+        }
+      };
+      return statusMap[role]?.[status]||'';
     }
     if(role==='worker'&&status==='supervisor_verified')return 'Supervisor verified your field report';
     if(role==='worker'&&status==='correction_requested')return 'Supervisor returned your field report for correction';
     if(role==='supervisor'&&(status==='submitted'||status==='resubmitted'))return status==='resubmitted'?'Worker replied to a clarification request':'New field report submitted';
-    if(role==='supervisor'&&fields.includes('worker_response_note'))return 'Worker replied to a clarification request';
+    if(role==='supervisor'&&Array.isArray(event.metadata?.fields_changed)&&event.metadata.fields_changed.includes('worker_response_note'))return 'Worker replied to a clarification request';
     return '';
   }
   function normalizeEvents(options) {
@@ -25,7 +95,7 @@
     const cases=Array.isArray(options.cases)?options.cases:[],reports=Array.isArray(options.reports)?options.reports:[];
     cases.forEach(item=>(Array.isArray(item.stockout_case_events)?item.stockout_case_events:[]).forEach(event=>{
       if(profileId&&event.actor_user_id===profileId)return;
-      const message=messageFor(role,event,'stockout'),time=Date.parse(event.created_at||'');if(!message||!Number.isFinite(time))return;
+      const message=messageFor(role,event,'stockout',item),time=Date.parse(event.created_at||'');if(!message||!Number.isFinite(time))return;
       const facilityId=item.shc_facility_id||item.facility_id||'';
       out.push({id:'stockout:'+event.id,kind:'stockout',caseId:item.id,reportId:null,medicine:item.medicine_name||'',facility:item.shc_facilities?.name||item.facilities?.name||item.shc_facility_name||(facilityId?'SHC '+String(facilityId).slice(0,8):'Assigned facility'),message,created_at:event.created_at});
     }));
@@ -34,7 +104,8 @@
       const message=messageFor(role,event,'report'),time=Date.parse(event.created_at||'');if(!message||!Number.isFinite(time))return;
       out.push({id:'report:'+event.id,kind:'report',reportId:item.id,caseId:null,medicine:'',facility:item.facilities?.name||'Assigned facility',message,created_at:event.created_at});
     }));
-    return out.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,60);
+    const unique=new Map();out.forEach(item=>unique.set(item.id,item));
+    return [...unique.values()].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,60);
   }
   const api=Object.freeze({messageFor,normalizeEvents});
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
