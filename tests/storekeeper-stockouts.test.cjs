@@ -82,11 +82,12 @@ test('PHC storekeeper records a non-negative physical availability observation a
  assert.deepEqual(payload,{status:'accepted_for_phc_action',phc_available_quantity:0,phc_available_observed_at:'2026-11-14T08:00:00Z'});
 });
 
-test('official indent record requires real system, external reference and valid timestamp before write',async()=>{
+test('official indent record requires explicit confirmation, real system, external reference and valid timestamp',async()=>{
  const calls=[],c=clientFor(fakeFetch(calls));
- await assert.rejects(c.transitionPHCStorekeeperStockoutCase({id:'case-1',status:'official_indent_submitted',officialSystemName:'DPDMIS',officialIndentReference:''}),/external indent reference is required/i);
+ await assert.rejects(c.transitionPHCStorekeeperStockoutCase({id:'case-1',status:'official_indent_submitted',officialSystemName:'DPDMIS',officialIndentReference:'DEMO-DPDMIS-001',submittedAt:'2026-11-14T08:00:00Z'}),/explicit confirmation is required/i);
+ await assert.rejects(c.transitionPHCStorekeeperStockoutCase({id:'case-1',status:'official_indent_submitted',officialSystemName:'DPDMIS',officialIndentReference:'',submittedAt:'2026-11-14T08:00:00Z',confirmExternalSubmission:true}),/external indent reference is required/i);
  assert.equal(calls.some(x=>x.options.method==='PATCH'),false);
- const result=await c.transitionPHCStorekeeperStockoutCase({id:'case-1',status:'official_indent_submitted',officialSystemName:'DPDMIS',officialIndentReference:'DEMO-DPDMIS-001',submittedAt:'2026-11-14T08:00:00Z'});
+ const result=await c.transitionPHCStorekeeperStockoutCase({id:'case-1',status:'official_indent_submitted',officialSystemName:'DPDMIS',officialIndentReference:'DEMO-DPDMIS-001',submittedAt:'2026-11-14T08:00:00Z',confirmExternalSubmission:true});
  assert.equal(result.status,'official_indent_submitted');
  const payload=JSON.parse(calls.find(x=>x.options.method==='PATCH').options.body);
  assert.deepEqual(payload,{status:'official_indent_submitted',official_system_name:'DPDMIS',official_indent_reference:'DEMO-DPDMIS-001',official_indent_submitted_at:'2026-11-14T08:00:00Z'});
@@ -116,7 +117,7 @@ test('PHC-to-SHC handover requires positive quantity, register reference and tim
 test('storekeeper portal exposes separate stockout workspace and keeps official portal handoff explicit',()=>{
  const root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'storekeeper.html'),'utf8'),js=fs.readFileSync(path.join(root,'storekeeper-stockouts.js'),'utf8'),css=fs.readFileSync(path.join(root,'styles-v2.css'),'utf8'),client=fs.readFileSync(path.join(root,'supabase-client.js'),'utf8');
  assert.match(html,/phc-stockout-storekeeper-list/);assert.match(html,/storekeeper-stockouts\.js/);
- assert.match(js,/busho:authenticated/);assert.match(js,/busho:unauthenticated/);assert.match(js,/transitionPHCStorekeeperStockoutCase/);assert.match(js,/BUSHO does not submit it/);assert.match(js,/discrepancy_recorded:'SHC discrepancy recorded/);assert.match(js,/upstreamReceivedQuantity/);assert.match(js,/phcAvailableObservedAt/);assert.match(js,/data-action="availability"/);assert.match(js,/phcAvailableObservedAt/);assert.match(js,/data-action=\\?"availability/);
+ assert.match(js,/busho:authenticated/);assert.match(js,/busho:unauthenticated/);assert.match(js,/transitionPHCStorekeeperStockoutCase/);assert.match(js,/confirmExternalSubmission/);assert.match(js,/BUSHO does not submit it/);assert.match(js,/discrepancy_recorded:'SHC discrepancy recorded/);assert.match(js,/upstreamReceivedQuantity/);assert.match(js,/phcAvailableObservedAt/);assert.match(js,/data-action="availability"/);assert.match(js,/phcAvailableObservedAt/);assert.match(js,/data-action=\\?"availability/);
  assert.match(css,/\.phc-storekeeper-action/);assert.match(css,/\.storekeeper-facts/);
  assert.match(client,/listPHCStorekeeperStockoutCases/);assert.match(client,/transitionPHCStorekeeperStockoutCase/);
  const overview=fs.readFileSync(path.join(root,'storekeeper-portal.js'),'utf8');
