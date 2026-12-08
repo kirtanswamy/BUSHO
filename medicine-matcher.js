@@ -40,7 +40,7 @@ function quantityAndUnit(clause,mentionIndex){
  for(const number of numbers){
   const after=source.slice(number.index+number[0].length);
   if(strengthPattern.test(after))continue;
-  const boundary=after.search(/[,;.!?।॥]|\\band\\b|\\bplus\\b/i);
+  const boundary=after.search(/[,;.!?।॥]|\band\b|\bplus\b/i);
   const clauseAfter=boundary<0?after:after.slice(0,boundary);
   const unitMatch=stockPattern.exec(clauseAfter);
   if(unitMatch)candidates.push({quantity:number[0],unit:unitMatch[2],index:number.index,distance:Math.abs(number.index-mentionIndex)});
