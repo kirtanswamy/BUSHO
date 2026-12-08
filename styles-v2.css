@@ -1593,3 +1593,41 @@ body[data-portal-role="storekeeper"] .storekeeper-shell h3 {
 .storekeeper-sidebar .sidebar-brand{padding:0 10px 24px;color:#fff}
 .storekeeper-sidebar .sidebar-brand strong{font-size:16px;letter-spacing:.08em}
 .storekeeper-sidebar .sidebar-brand small{display:block;margin-top:3px;color:#aab9d1;font:9px var(--font-mono);letter-spacing:.1em}
+
+
+/* BUSHO Phase 1: visible provisional review, scoped table scrolling and medicine finder. */
+.worker-portal-body .provisional-banner{
+  display:flex!important;align-items:flex-start;gap:10px;
+  width:auto;min-width:0;margin:8px 16px 12px!important;padding:10px 12px!important;
+  border:1px solid #f0dfbd!important;border-radius:10px!important;
+  background:#fffaf0!important;color:#81561c!important;
+}
+.worker-portal-body .provisional-banner>div{display:block!important;min-width:0;flex:1}
+.worker-portal-body .provisional-banner>div strong{display:block;font-size:12px;line-height:1.4}
+.worker-portal-body .provisional-banner>div span{display:block;margin-top:3px;font-size:11px;line-height:1.55;overflow-wrap:anywhere}
+.worker-portal-body .provisional-banner .banner-icon{display:grid;place-items:center;flex:0 0 22px;width:22px;height:22px;border:1px solid #edc98f;border-radius:50%;color:#a65a0a;background:#fff2d9;font-weight:800}
+.worker-portal-body .clinical-result-section,.worker-portal-body .clinical-table-wrap{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.worker-portal-body .clinical-table-wrap{overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;scrollbar-width:thin}
+.worker-portal-body .clinical-table{width:100%;min-width:560px;max-width:none;border-collapse:collapse}
+.worker-portal-body .clinical-table td,.worker-portal-body .clinical-table th{overflow-wrap:anywhere}
+.worker-portal-body .clinical-correction-pill{display:inline-block;margin:4px 0 3px 33px;padding:4px 7px;border:1px solid #efcf9b;border-radius:999px;background:#fff7e9;color:#85530d;font-size:10px;font-weight:700;line-height:1.4}
+.worker-portal-body .clinical-alias{overflow-wrap:anywhere}
+.worker-portal-body .medicine-did-you-mean{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 8px;padding:9px 11px;border:1px solid #cbdaf7;border-radius:10px;background:#f4f8ff;color:#2c4e85;font-size:12px;line-height:1.4}
+.worker-portal-body .medicine-did-you-mean[hidden],.worker-portal-body .medicine-suggestion-list[hidden]{display:none!important}
+.worker-portal-body .medicine-did-you-mean strong{font-weight:800}
+.worker-portal-body .medicine-apply-suggestion{flex:0 0 auto;border:0;border-radius:7px;padding:7px 11px;background:#2454ae;color:#fff;font-size:11px;font-weight:700;cursor:pointer}
+.worker-portal-body .medicine-suggestion-list{display:grid;gap:3px;max-height:260px;overflow:auto;margin:4px 0 8px;padding:5px;border:1px solid #d9e1ef;border-radius:10px;background:#fff;box-shadow:0 10px 25px rgba(20,40,70,.12)}
+.worker-portal-body .medicine-suggestion{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:9px 10px;border:0;border-radius:7px;background:transparent;color:#233753;text-align:left;cursor:pointer}
+.worker-portal-body .medicine-suggestion:hover,.worker-portal-body .medicine-suggestion[aria-selected="true"]{background:#eef4ff;outline:2px solid #b9ccef;outline-offset:-2px}
+.worker-portal-body .medicine-suggestion-main{display:grid;gap:3px;min-width:0}
+.worker-portal-body .medicine-suggestion-main strong{font-size:12px;overflow-wrap:anywhere}
+.worker-portal-body .medicine-suggestion-main small{font-size:10px;color:#687b96;line-height:1.35;overflow-wrap:anywhere}
+.worker-portal-body .medicine-suggestion-score{flex:0 0 auto;color:#506a93;font-size:10px;font-weight:700}
+.worker-portal-body #stockout-medicine-match-status{display:block;margin:4px 0 10px;color:#687b96;font-size:10px;line-height:1.5}
+@media(max-width:760px){
+  .worker-portal-body .provisional-banner{margin:8px 10px 12px!important;padding:9px 10px!important}
+  .worker-portal-body .clinical-table-wrap{max-width:100%;width:100%;overflow-x:auto}
+  .worker-portal-body .clinical-table{min-width:560px}
+  .worker-portal-body .clinical-correction-pill{margin-left:0}
+  .worker-portal-body .medicine-did-you-mean{align-items:flex-start}
+}
