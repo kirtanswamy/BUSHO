@@ -109,7 +109,9 @@
       /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,
       /\b\d{12}\b/,
       /\b[A-Z]{5}\d{4}[A-Z]\b/i,
-      /(?:\+?91[\s-]?)?[6-9]\d{9}\b/
+      /(?:\+?91[\s-]?)?[6-9]\d{9}\b/,
+      /\b(?:patient|beneficiary)\s*(?:name|id|identifier|number)\s*(?::|#|=|-|\bis\b)\s*\S+/i,
+      /\b(?:uhid|mrn|abha)\s*(?::|#|=|-)?\s*[A-Z0-9-]{5,}\b/i
     ];
     if (forbidden.some(pattern => pattern.test(text))) {
       throw new Error('Remove personal identifiers or contact details from the frontline operational note.');
