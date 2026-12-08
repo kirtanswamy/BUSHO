@@ -52,6 +52,35 @@ test('summary records extraction version and separates condition from stock coun
   });
 });
 
+test('stores a consented frontline note only as an explicitly unverified signal', () => {
+  const summary = persistence.toReportSummary(
+    sampleDraft(),
+    'The PHC issue register was reconciled during the morning round.',
+    true
+  );
+  assert.deepEqual(summary.frontline_operational_note, {
+    text: 'The PHC issue register was reconciled during the morning round.',
+    evidence_state: 'unverified_frontline_signal',
+    worker_confirmed_no_personal_identifiers: true
+  });
+  assert.equal(summary.review_required, true);
+});
+
+test('requires explicit consent and rejects identifiers before report note persistence', () => {
+  assert.throws(
+    () => persistence.toReportSummary(sampleDraft(), 'The PHC issue register was checked.', false),
+    /confirmation is required/i
+  );
+  assert.throws(
+    () => persistence.toReportSummary(sampleDraft(), 'Call 9876543210 after review.', true),
+    /remove personal identifiers or contact details/i
+  );
+  assert.throws(
+    () => persistence.toReportSummary(sampleDraft(), 'worker@example.in', true),
+    /remove personal identifiers or contact details/i
+  );
+});
+
 test('rejects unnamed structured rows and invalid or negative quantities', () => {
   const unnamed = sampleDraft();
   unnamed[0].rows[0].name = ' ';
@@ -78,11 +107,18 @@ test('persists report in order and saves the draft ID before item or submit requ
     originalText: '4 patients with fever; 12 ORS packets left',
     languageCode: 'hi',
     draft: sampleDraft(),
+    frontlineNote: 'The PHC issue register was reconciled during the morning round.',
+    frontlineNoteConfirmed: true,
     onDraftCreated: async id => { calls.push(['persist-id', id]); }
   });
   assert.deepEqual(calls.map(call => call[0]), ['create', 'persist-id', 'items', 'submit']);
   assert.equal(calls[2][1], 'report-123');
   assert.equal(calls[2][2].length, 4);
+  assert.deepEqual(calls[0][1].summary.frontline_operational_note, {
+    text: 'The PHC issue register was reconciled during the morning round.',
+    evidence_state: 'unverified_frontline_signal',
+    worker_confirmed_no_personal_identifiers: true
+  });
   assert.equal(result.report.status, 'submitted');
   assert.equal(result.itemCount, 4);
 });
