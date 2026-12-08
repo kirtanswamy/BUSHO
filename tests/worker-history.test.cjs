@@ -154,18 +154,22 @@ test('pending confirmation aggregates SHC handovers, collection, clarification, 
  {id:'c-collected',shc_facility_id:'f-1',status:'collected_by_shc',medicine_name:'Telmisartan',medicine_strength_form:'40 mg tablet',created_at:'2026-12-07T06:00:00Z'},
  {id:'c-clarify',shc_facility_id:'f-1',status:'clarification_requested',medicine_name:'ORS',phc_review_note:'Please recount the packs',created_at:'2026-12-07T05:00:00Z'},
  {id:'c-submitted',shc_facility_id:'f-1',status:'submitted_to_phc',medicine_name:'Losartan',medicine_strength_form:'50 mg tablet',created_at:'2026-12-07T08:30:00Z'},
+ {id:'c-discrepancy',shc_facility_id:'f-1',status:'discrepancy_recorded',medicine_name:'Iron / IFA',medicine_strength_form:'tablet',discrepancy_note:'Only 6 of 10 packs arrived',created_at:'2026-12-07T08:40:00Z'},
+ {id:'c-zero',shc_facility_id:'f-1',status:'no_receipt_recorded',medicine_name:'ORS',medicine_strength_form:'sachet',discrepancy_note:'No cartons received after collection',created_at:'2026-12-07T08:50:00Z'},
  {id:'c-other',shc_facility_id:'f-2',status:'phc_handover_recorded',medicine_name:'Out of scope',created_at:'2026-12-07T09:00:00Z'}
  ];
  const controller=history.createController({client:{
   async requireActiveProfile(){},async getMyWorker(){return{facility_id:'f-1',facilities:{name:'Facility A',district:'Balod',block_lgd_code:'1234'}};},
   async listMyReports(){return sampleReports();},async listMyStockoutCases(){return cases;}
  },document:doc,profile:{id:'auth-1',role:'worker'}});
- await controller.load();assert.equal(controller.getState().pendingCount,7);
+ await controller.load();assert.equal(controller.getState().pendingCount,9);
  const html=doc.modules.get('pending').innerHTML;
  assert.match(html,/Confirm physical receipt/);assert.match(html,/Respond \/ Recount/);
  assert.match(html,/Needs Your Action/);assert.match(html,/Submitted — Awaiting PHC Approval &amp; Fulfilment/);
  assert.match(html,/Review &amp; resubmit/);assert.match(html,/Continue draft/);
  assert.match(html,/Report submitted · supervisor approval pending/);
  assert.match(html,/Stockout sent · awaiting PHC acknowledgement/);
+ assert.match(html,/Receipt discrepancy · supervisor resolution pending/);
+ assert.match(html,/Zero receipt recorded · follow-up receipt pending/);
  assert.match(html,/Awaiting review \/ fulfilment/);assert.doesNotMatch(html,/Out of scope/);
 });
