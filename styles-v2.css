@@ -1631,3 +1631,27 @@ body[data-portal-role="storekeeper"] .storekeeper-shell h3 {
   .worker-portal-body .clinical-correction-pill{margin-left:0}
   .worker-portal-body .medicine-did-you-mean{align-items:flex-start}
 }
+
+
+/* Frontline operational notes are contextual signals, never authoritative evidence. */
+.frontline-note-panel,.frontline-signal-note{
+  min-width:0;padding:12px 14px;border:1px solid #d6e0ee;border-radius:12px;
+  background:#f7f9fc;color:#263b56;
+}
+.frontline-note-panel{margin:14px 0 10px}
+.frontline-note-panel>label{display:block;margin-bottom:7px;font-size:12px;font-weight:750}
+.frontline-note-panel textarea{display:block;width:100%;min-height:68px;resize:vertical}
+.frontline-note-actions{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-top:8px}
+.frontline-note-actions .btn{flex:0 0 auto}
+.frontline-note-consent{display:flex;align-items:flex-start;gap:7px;max-width:100%;font-size:11px;line-height:1.45;color:#536783}
+.frontline-note-consent input{flex:0 0 auto;margin-top:2px}
+.frontline-note-panel .field-help{margin:7px 0 0;font-size:10px;line-height:1.5;color:#687b96}
+.frontline-signal-note{margin-top:10px;border-color:#d9c99f;background:#fffaf0;color:#6e4b18;font-size:12px;line-height:1.55}
+.frontline-signal-note strong{font-weight:800}
+.frontline-signal-caveat{display:block;margin:3px 0 9px;color:#78684c;font-size:10px;line-height:1.5}
+@media(max-width:760px){
+ .frontline-note-actions{display:grid;grid-template-columns:1fr;gap:8px}
+ .frontline-note-actions .btn{justify-self:start}
+ .frontline-note-consent{font-size:10px}
+ .frontline-note-panel,.frontline-signal-note{padding:10px}
+}
