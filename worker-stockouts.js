@@ -219,7 +219,8 @@
         await client.createStockoutCase({
           medicineName:data.get('medicineName'), medicineStrengthForm:data.get('medicineStrengthForm'), medicineSourceReference:data.get('medicineSourceReference'),
           reportedQuantity:data.get('reportedQuantity'), requestedQuantity:data.get('requestedQuantity'),
-          quantityUnit:data.get('quantityUnit'), observationSource:data.get('observationSource'), note:screenedNote.value
+          quantityUnit:data.get('quantityUnit'), observationSource:data.get('observationSource'), note:screenedNote.value,
+          workerNoteConfirmedNoPII: !screenedNote.value || Boolean($('#stockout-note-consent')?.checked)
         });
         form.reset();
         const observed = $('#stockout-observed'); if (observed) observed.value = '0';
