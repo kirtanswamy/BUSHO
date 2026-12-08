@@ -19,6 +19,8 @@
   })[status] || String(status || 'Unknown').replaceAll('_',' ').replace(/\b\w/g, c => c.toUpperCase());
   let client = null;
   let rows = [];
+  let stockoutRows = [];
+  let stockoutLoadError = '';
   let busy = false;
   let error = '';
   let notice = '';
@@ -40,12 +42,25 @@
   function render() {
     showMessage();
     const active = rows.filter(row => row.status !== 'received' && row.status !== 'rejected');
-    if (summary) summary.innerHTML = [
-      ['Requests in scope', rows.length],
-      ['Awaiting allocation', rows.filter(r => r.status === 'submitted_to_dpdmis').length],
-      ['Awaiting receipt', rows.filter(r => ['allocated','dispatched','partially_received'].includes(r.status)).length],
-      ['Completed', rows.filter(r => r.status === 'received').length]
-    ].map(([title,value]) => '<article class="supervisor-kpi"><span>' + esc(title) + '</span><strong>' + value + '</strong><small>Records returned by your assigned facility scope</small></article>').join('');
+    if (summary) {
+      const activeStockouts = stockoutRows.filter(row => !['closed','cancelled','received_at_shc'].includes(row.status));
+      const waitingIndent = stockoutRows.filter(row => ['phc_cannot_fulfil','official_indent_submitted','upstream_supply_received_at_phc'].includes(row.status));
+      const awaitingHandover = stockoutRows.filter(row => ['accepted_for_phc_action','upstream_supply_received_at_phc'].includes(row.status));
+      const scopeLabel = stockoutLoadError
+        ? 'PHC stockout scope unavailable · refresh or contact administrator'
+        : 'Active PHC assignments · database-scoped records';
+      const metrics = [
+        ['Replenishment requests', rows.length, 'Existing authorised replenishment queue'],
+        ['Awaiting allocation', rows.filter(r => r.status === 'submitted_to_dpdmis').length, 'Records returned by facility scope'],
+        ['Awaiting goods receipt', rows.filter(r => ['allocated','dispatched','partially_received'].includes(r.status)).length, 'Recorded supply and receipt workflow'],
+        ['SHC stockout cases', stockoutLoadError ? '—' : activeStockouts.length, scopeLabel],
+        ['Branch 2 · external indent / upstream', stockoutLoadError ? '—' : waitingIndent.length, 'Manual external reference and physical PHC receipt'],
+        ['Ready for PHC → SHC handover', stockoutLoadError ? '—' : awaitingHandover.length, 'Includes partial handover opportunities']
+      ];
+      summary.innerHTML = metrics.map(([title,value,detail]) =>
+        '<article class="supervisor-kpi"><span>' + esc(title) + '</span><strong>' + esc(value) + '</strong><small>' + esc(detail) + '</small></article>'
+      ).join('');
+    }
 
     if (!list) return;
     if (busy && !rows.length) {
@@ -85,18 +100,25 @@
     if (!client || busy) return;
     busy = true; error = ''; notice = ''; render();
     try {
-      const [result, assignmentsResult, linksResult] = await Promise.all([
+      const [result, assignmentsResult, linksResult, stockoutResult] = await Promise.all([
         client.listMyReplenishments(),
         typeof client.listMyFacilityAssignments==='function'
           ? client.listMyFacilityAssignments().then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
-          : Promise.resolve({status:'fulfilled',value:[]}),
+          : Promise.resolve({status:'rejected',reason:new Error('Facility assignment lookup is unavailable.')}),
         typeof client.listVerifiedFacilityLinks==='function'
           ? client.listVerifiedFacilityLinks().then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
-          : Promise.resolve({status:'fulfilled',value:[]})
+          : Promise.resolve({status:'fulfilled',value:[]}),
+        typeof client.listPHCStorekeeperStockoutCases==='function'
+          ? client.listPHCStorekeeperStockoutCases().then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
+          : Promise.resolve({status:'rejected',reason:new Error('PHC stockout scope lookup is unavailable.')})
       ]);
       const assignments=assignmentsResult.status==='fulfilled'?assignmentsResult.value:[];
       const links=linksResult.status==='fulfilled'?linksResult.value:[];
       rows = Array.isArray(result) ? result : [];
+      stockoutRows = stockoutResult.status==='fulfilled' && Array.isArray(stockoutResult.value) ? stockoutResult.value : [];
+      stockoutLoadError = stockoutResult.status==='rejected'
+        ? (stockoutResult.reason?.message || 'PHC stockout scope could not be resolved.')
+        : '';
       const phcAssignments=(Array.isArray(assignments)?assignments:[])
         .filter(row=>row.assignment_role==='storekeeper'&&row.facilities?.facility_type==='phc');
       const uniquePHCs=[...new Map(phcAssignments.map(row=>[row.facility_id,row.facilities])).values()];
@@ -212,6 +234,6 @@
     }
   });
   document.addEventListener('busho:unauthenticated', () => {
-    client = null; rows = []; busy = false; error = ''; notice = ''; refreshRequired = false; render();
+    client = null; rows = []; stockoutRows = []; stockoutLoadError = ''; busy = false; error = ''; notice = ''; refreshRequired = false; render();
   });
 })();
