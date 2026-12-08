@@ -87,7 +87,7 @@
   });
   list.addEventListener('click',event=>{
     const button=event.target.closest('[data-medicine-index]');
-    if(button)const selected=candidates[Number(button.dataset.medicineIndex)];if(selected)apply(selected.medicine,selected.corrected?selected.correctedFrom:null);
+    if(button){const selected=candidates[Number(button.dataset.medicineIndex)];if(selected)apply(selected.medicine,selected.corrected?selected.correctedFrom:null);}
   });
   document.addEventListener('click',event=>{
     if(!event.target.closest('#stockout-medicine-suggestions')&&event.target!==input&&!event.target.closest('#stockout-medicine-did-you-mean'))closeList();
