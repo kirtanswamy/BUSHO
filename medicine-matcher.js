@@ -29,6 +29,8 @@
     const q=normalize(query);if(!q)return [];
     const hits=[];
     for(const medicine of options.records||all()){
+      const code=normalize(medicine.medicine_code||'');
+      if(code&&code===q){hits.push({medicine,score:1,matchedAlias:medicine.medicine_code,confidence:'exact'});continue;}
       let best=0,matched='',isTypo=false;
       for(const alias of [medicine.generic_name,...(medicine.aliases||[])].filter(Boolean)){
         const n=normalize(alias),v=n===q?1:(n.includes(q)||q.includes(n)?Math.min(.97,.78+Math.min(q.length,n.length)/100):score(q,n));
