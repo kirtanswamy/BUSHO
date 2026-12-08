@@ -140,7 +140,9 @@
                   <div class="module-card-head"><div><h3>Report a stockout</h3><p>Use the dispensing box, physical count or paper register as your source.</p></div></div>
                   <form id="stockout-create-form" class="stockout-form">
                     <label for="stockout-medicine">Medicine name as written on the pack/register</label>
-                    <input id="stockout-medicine" name="medicineName" maxlength="180" required placeholder="Enter medicine name">
+                    <input id="stockout-medicine" name="medicineName" maxlength="180" required placeholder="Search medicine, alias or reference code" role="combobox" aria-autocomplete="list" aria-controls="stockout-medicine-suggestions" aria-expanded="false" autocomplete="off">
+                    <div id="stockout-medicine-suggestions" class="medicine-suggestion-list" role="listbox" hidden></div>
+                    <p id="stockout-medicine-match-status" class="field-help" aria-live="polite">Search the BUSHO reference candidates; verify against the pack and official register.</p>
                     <label for="stockout-strength-form">Strength / dosage form</label>
                     <input id="stockout-strength-form" name="medicineStrengthForm" maxlength="120" required placeholder="e.g. 5 mg tablet, 10 mg/ml syrup">
                     <label for="stockout-source-ref">Catalogue / register reference (optional)</label>
