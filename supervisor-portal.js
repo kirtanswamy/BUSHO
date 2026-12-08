@@ -25,6 +25,7 @@
         role: profile.role,
         profile
       });
+      window.BUSHO_SUPERVISOR_OPERATIONS_CONTROLLER=controller;
       const activeController=controller;
       activeController.start({deferLoad:true});
       window.setTimeout(()=>{
@@ -74,5 +75,6 @@
     currentUserId = null;
     controller?.stop();
     controller = null;
+    window.BUSHO_SUPERVISOR_OPERATIONS_CONTROLLER = null;
   });
 })();

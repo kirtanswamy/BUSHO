@@ -46,6 +46,7 @@
     const item=document.createElement('div');item.className='busho-toast busho-toast-'+kind;item.textContent=message;host.append(item);
     window.setTimeout(()=>{item.classList.add('is-leaving');window.setTimeout(()=>item.remove(),220)},3600);
   }
+  document.addEventListener('busho:toast',event=>{const detail=event.detail||{};if(detail.message)toast(detail.message,detail.kind||'info');});
   function activeView(){
     const nav=$('[data-portal-view][aria-current="page"]')||$('.sidebar-link.active[data-portal-view]');
     if(nav?.dataset.portalView)return nav.dataset.portalView;

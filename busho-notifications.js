@@ -86,12 +86,19 @@
       selector=prefix+CSS.escape(String(item.caseId));
     }else{
       view=role==='worker'?'my-reports':'reports';
-      selector=role==='worker'?'[data-open-worker-report="'+CSS.escape(String(item.reportId))+'"]':'[data-open-report="'+CSS.escape(String(item.reportId))+'"]';
+      selector=role==='worker'?'[data-open-worker-report="'+CSS.escape(String(item.reportId))+'"]':'#supervisor-report-detail';
       activate=true;
     }
     page.querySelector('[data-portal-view="'+view+'"]')?.click();
+    if(item.kind==='report'&&role==='supervisor'){
+      const controller=root.BUSHO_SUPERVISOR_OPERATIONS_CONTROLLER;
+      if(controller){
+        await controller.load();
+        controller.selectReport(String(item.reportId));
+      }
+    }
     const target=await findTarget(selector);
-    if(target){if(activate)target.click();target.scrollIntoView?.({behavior:'smooth',block:'center'});target.setAttribute?.('tabindex','-1');target.focus?.({preventScroll:true});}
+    if(target){if(activate&&!(item.kind==='report'&&role==='supervisor'))target.click();target.scrollIntoView?.({behavior:'smooth',block:'center'});target.setAttribute?.('tabindex','-1');target.focus?.({preventScroll:true});}
   }
   function mount(){
     const header=role==='storekeeper'?$('.storekeeper-topbar'):$('.topbar');if(!header||$('#busho-notification-wrap',header))return;
