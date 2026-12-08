@@ -12,7 +12,8 @@ function rankCandidates(query,catalog){
  const q=normalize(query);
  return (Array.isArray(catalog)?catalog:[]).map(row=>{
   let best=0,alias='',typo=false;
-  for(const value of aliasesFor(row)){
+  for(const value of [...aliasesFor(row),row.strength,row.dosage_form,row.reference_code]){
+   if(!value)continue;
    const scoreValue=score(q,value);
    if(scoreValue>best){best=scoreValue;alias=value;typo=false;}
   }
