@@ -40,7 +40,7 @@
         dosage_form: variant.form,
         default_unit: variant.unit,
         category,
-        aliases: Object.freeze([name.toLowerCase(), ...(aliases || [])]),\n        typo_aliases: Object.freeze((TYPO_ALIASES[name] || []).slice()),
+        aliases: Object.freeze([name.toLowerCase(), ...(aliases || []).filter(alias => !(TYPO_ALIASES[name] || []).includes(alias))]),\n        typo_aliases: Object.freeze((TYPO_ALIASES[name] || []).slice()),
         hindi_label: hindi || name,
         reference_status: status,
         reference_label: status === 'source_linked_unreviewed'
