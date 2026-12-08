@@ -31,7 +31,8 @@
     counters[code] = (counters[code] || 0) + 1;
     const sequence = counters[code];
     for (let i = 0; i < variants.length; i += 1) {
-      const variant = variants[i];
+      const rawVariant = variants[i];
+      const variant = Array.isArray(rawVariant) ? { strength: rawVariant[0], form: rawVariant[1], unit: rawVariant[2] } : rawVariant;
       const status = variant.status || sourceStatus || 'reference_candidate_unverified';
       rows.push(Object.freeze({
         medicine_code: 'BUSHO-REF-' + code + '-' + String(sequence).padStart(3, '0') + (variants.length > 1 ? String.fromCharCode(65 + i) : ''),
