@@ -105,10 +105,10 @@
     if (!text) return null;
     if (text.length > 500) throw new Error('Frontline operational note must be 500 characters or fewer.');
     const forbidden = [
-      /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i,
-      /\\b\\d{12}\\b/,
-      /\\b[A-Z]{5}\\d{4}[A-Z]\\b/i,
-      /(?:\\+?91[\\s-]?)?[6-9]\\d{9}\\b/
+      /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,
+      /\b\d{12}\b/,
+      /\b[A-Z]{5}\d{4}[A-Z]\b/i,
+      /(?:\+?91[\s-]?)?[6-9]\d{9}\b/
     ];
     if (forbidden.some(pattern => pattern.test(text))) {
       throw new Error('Remove personal identifiers or contact details from the frontline operational note.');
