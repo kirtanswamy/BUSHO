@@ -294,12 +294,6 @@
         '<label><input type="checkbox" id="busho-profile-contrast" ' + (contrast ? 'checked' : '') + '> High Contrast</label><button type="button" class="btn btn-secondary" data-profile-signout>Sign out</button></article>';
     }
 
-    function renderPending() {
-      const rows = pendingItems();
-      const html = rows.map(item => '<div class="simple-row"><span><strong>' + escapeHtml(item.facility) + ' · ' + escapeHtml(item.label) + '</strong><small>' + escapeHtml(item.detail) + ' · ' + escapeHtml(formatDate(item.date)) + '</small></span><button type="button" class="text-action" data-pending-kind="' + item.kind + '" data-pending-id="' + escapeHtml(item.id) + '">' + escapeHtml(item.cta) + '</button></div>').join('');
-      return '<div class="module-heading"><div><p class="section-kicker">ACTION REQUIRED</p><h2>Pending Confirmation <span class="pending-count-inline">' + rows.length + '</span></h2><p>Stockout handovers, clarification requests, returned reports and saved drafts awaiting your action.</p></div><button class="btn btn-quiet" data-refresh-worker-reports ' + (busy ? 'disabled aria-busy="true"' : '') + '>' + (busy ? '<span class="busho-inline-spinner" aria-hidden="true"></span> Refreshing…' : 'Refresh') + '</button></div>' + (error ? '<p class="portal-login-error" role="alert">' + escapeHtml(error) + '</p>' : '') + '<article class="module-card">' + (html || '<p class="empty-state">No items are waiting for your action.</p>') + '</article>';
-    }
-
     async function load() {
       if (busy) return;
       const wasRefresh = refreshed;
