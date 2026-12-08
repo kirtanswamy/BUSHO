@@ -479,6 +479,9 @@
         payload.phc_available_quantity = quantity;
         payload.phc_available_observed_at = requiredTime(input.phcAvailableObservedAt);
       } else if (input.status === 'official_indent_submitted') {
+        if (input.confirmExternalSubmission !== true) {
+          throw new Error('Explicit confirmation is required that the official external indent was already submitted.');
+        }
         payload.official_system_name = requiredText(input.officialSystemName, 'Official system name');
         payload.official_indent_reference = requiredText(input.officialIndentReference, 'Official external indent reference');
         payload.official_indent_submitted_at = requiredTime(input.submittedAt);
