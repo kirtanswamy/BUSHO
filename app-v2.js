@@ -263,7 +263,17 @@ function renderDraftStatus() {
   draftChip.className = 'draft-chip';
   if (!state.extracted) { draftChip.textContent = t('worker.draftAwaiting'); provisionalBanner.innerHTML = `<span class="banner-icon">i</span><div><strong>${escapeHtml(t('worker.provisionalTitle'))}</strong><span>${escapeHtml(t('worker.provisionalDesc'))}</span></div>`; verificationBar.classList.add('hidden'); return; }
   if (state.confirmed) { draftChip.textContent = t('worker.draftVerified'); draftChip.classList.add('confirmed'); provisionalBanner.innerHTML = `<span class="banner-icon">OK</span><div><strong>${escapeHtml(t('worker.provisionalVerifiedTitle'))}</strong><span>${escapeHtml(t('worker.provisionalVerified'))}</span></div>`; verificationBar.classList.add('hidden'); return; }
-  draftChip.textContent = t('worker.draftNeedsVerify'); draftChip.classList.add('ready'); provisionalBanner.innerHTML = `<button type="button" class="banner-icon" id="verification-info" aria-label="Why verification is needed" title="Why verification is needed">!</button>`; provisionalBanner.querySelector('#verification-info')?.addEventListener('click',()=>showToast('Please verify the extracted names and counts against the original report.')); verificationBar.classList.remove('hidden'); feedback.textContent = '';
+  draftChip.textContent = t('worker.draftNeedsVerify');
+  draftChip.classList.add('ready');
+  const medicineRows = state.draft.find(item => item.id === 'medicine-table')?.rows || [];
+  const corrections = medicineRows.filter(row => row.fuzzy).length;
+  const unverified = medicineRows.filter(row => row.medicineCode || row.referenceStatus).length;
+  const reviewParts = ['Verify medicine names, strengths, quantities and units against the original report.'];
+  if (corrections) reviewParts.push(corrections + ' spelling correction' + (corrections === 1 ? '' : 's') + ' suggested.');
+  if (unverified) reviewParts.push('Reference candidates are not official CGMSC codes or stock balances.');
+  provisionalBanner.innerHTML = '<span class="banner-icon" aria-hidden="true">!</span><div><strong>Review required before confirmation</strong><span>' + escapeHtml(reviewParts.join(' ')) + '</span></div>';
+  verificationBar.classList.remove('hidden');
+  feedback.textContent = '';
 }
 
 function validationForDraft() { return state.draft.filter(item => item.confidence === 'review' && (!item.value.trim() || item.id === 'symptoms' && item.value === t('draft.symptomsUnclear') || item.id !== 'symptoms' && item.id !== 'clinical-status' && item.value === t('draft.quantityUnclear'))); }
