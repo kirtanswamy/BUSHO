@@ -6,11 +6,28 @@ function trigrams(value){const s='  '+normalize(value)+'  ',out=new Set();for(le
 function trigramSimilarity(a,b){const x=trigrams(a),y=trigrams(b);if(!x.size&&!y.size)return 1;let n=0;for(const token of x)if(y.has(token))n++;return 2*n/(x.size+y.size);}
 function score(query,candidate){const q=normalize(query),c=normalize(candidate);if(!q||!c)return 0;if(q===c)return 1;if(phonetic(q)===phonetic(c))return .96;const a=phonetic(q),b=phonetic(c),edit=1-damerauLevenshtein(a,b)/Math.max(a.length,b.length,1),tri=trigramSimilarity(q,c);return Math.max(edit*.82+tri*.18,tri*.9);}
 function confidence(value){return value>=.999?'exact':value>=.82?'high-confidence suggestion':value>=.64?'ambiguous candidates':'no match';}
-const aliasesFor=row=>[...new Set([row.generic_name,...(row.aliases||[]),...(row.typo_aliases||[])].filter(Boolean))];
-function rankCandidates(query,catalog){return (Array.isArray(catalog)?catalog:[]).map(row=>{let best=0,alias='';for(const value of aliasesFor(row)){const next=score(query,value);if(next>best){best=next;alias=value;}}return{medicine:row,score:best,matchedAlias:alias,confidence:confidence(best)};}).filter(hit=>hit.score>=.64).sort((a,b)=>b.score-a.score||String(a.medicine.generic_name).localeCompare(String(b.medicine.generic_name)));}
+const aliasesFor=row=>[...new Set([row.generic_name,...(row.aliases||[])].filter(Boolean))];
+const allAliasesFor=row=>[...new Set([...aliasesFor(row),...(row.typo_aliases||[])].filter(Boolean))];
+function rankCandidates(query,catalog){
+ const q=normalize(query);
+ return (Array.isArray(catalog)?catalog:[]).map(row=>{
+  let best=0,alias='',typo=false;
+  for(const value of aliasesFor(row)){
+   const scoreValue=score(q,value);
+   if(scoreValue>best){best=scoreValue;alias=value;typo=false;}
+  }
+  for(const value of row.typo_aliases||[]){
+   const scoreValue=score(q,value);
+   if(scoreValue>best){best=scoreValue;alias=value;typo=true;}
+  }
+  const correction=typo||((row.typo_aliases||[]).some(value=>normalize(value)===q));
+  if(correction&&best>=.82)best=Math.min(best,.99);
+  return{medicine:row,score:best,matchedAlias:alias,correctedFrom:correction?alias:null,corrected:correction,confidence:correction?'high-confidence suggestion':confidence(best)};
+ }).filter(hit=>hit.score>=.64).sort((a,b)=>b.score-a.score||String(a.medicine.generic_name).localeCompare(String(b.medicine.generic_name)));
+}
 function suggest(query,catalog,limit=5){return rankCandidates(query,catalog).slice(0,Math.max(1,Math.min(20,Number(limit)||5)));}
 function words(text){return[...String(text||'').matchAll(/[\p{L}\p{N}]+(?:[-'][\p{L}\p{N}]+)*/gu)].map(m=>({value:m[0],start:m.index,end:m.index+m[0].length}));}
-function locateMedicineMentions(text,catalog){const source=String(text||''),tokens=words(source),found=[];for(let i=0;i<tokens.length;i++){let best=null;for(let size=1;size<=3&&i+size<=tokens.length;size++){const group=tokens.slice(i,i+size),phrase=group.map(x=>x.value).join(' ');for(const row of (Array.isArray(catalog)?catalog:[])){for(const alias of aliasesFor(row)){const value=score(phrase,alias);if(value>=.82&&(!best||value>best.score||(value===best.score&&phrase.length>best.matched.length)))best={medicine:row,score:value,matched:phrase,matchedAlias:alias,start:group[0].start,end:group[group.length-1].end};}}}if(best)found.push(best);}
+function locateMedicineMentions(text,catalog){const source=String(text||''),tokens=words(source),found=[];for(let i=0;i<tokens.length;i++){let best=null;for(let size=1;size<=3&&i+size<=tokens.length;size++){const group=tokens.slice(i,i+size),phrase=group.map(x=>x.value).join(' ');for(const row of (Array.isArray(catalog)?catalog:[])){for(const alias of allAliasesFor(row)){const value=score(phrase,alias);if(value>=.82&&(!best||value>best.score||(value===best.score&&phrase.length>best.matched.length)))best={medicine:row,score:value,matched:phrase,matchedAlias:alias,start:group[0].start,end:group[group.length-1].end};}}}if(best)found.push(best);}
 const dedup=[];for(const item of found.sort((a,b)=>a.start-b.start||b.score-a.score||b.matched.length-a.matched.length)){const overlap=dedup.find(x=>item.start<x.end&&item.end>x.start);if(!overlap)dedup.push(item);else if(item.score>overlap.score||(item.score===overlap.score&&item.matched.length>overlap.matched.length))dedup[dedup.indexOf(overlap)]=item;}
 return dedup;}
 function clauseRange(text,start,end){const source=String(text),before=source.slice(0,start),after=source.slice(end),left=[...before.matchAll(/[,;.!?।॥]|\band\b|\bplus\b/gi)].at(-1),right=after.match(/[,;.!?।॥]|\band\b|\bplus\b/i),from=left?left.index+left[0].length:0,to=right?end+right.index:source.length;return{start:from,end:to,text:source.slice(from,to).trim()};}
