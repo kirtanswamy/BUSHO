@@ -100,9 +100,10 @@
     ];
   }
 
-  function screenedFrontlineNote(value) {
+  function screenedFrontlineNote(value, confirmed) {
     const text = String(value || '').trim();
     if (!text) return null;
+    if (confirmed !== true) throw new Error('Worker confirmation is required before saving a frontline operational note.');
     if (text.length > 500) throw new Error('Frontline operational note must be 500 characters or fewer.');
     const forbidden = [
       /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,
@@ -120,7 +121,7 @@
     };
   }
 
-  function toReportSummary(draft, frontlineNote) {
+  function toReportSummary(draft, frontlineNote, frontlineNoteConfirmed) {
     const items = toDatabaseItems(draft);
     const summary = {
       extraction_version: EXTRACTION_VERSION,
@@ -129,7 +130,7 @@
       stock_observation_count: items.filter(item => item.item_type === 'stock_observation').length,
       review_required: true
     };
-    const note = screenedFrontlineNote(frontlineNote);
+    const note = screenedFrontlineNote(frontlineNote, frontlineNoteConfirmed);
     if (note) summary.frontline_operational_note = note;
     return summary;
   }
@@ -142,7 +143,7 @@
     if (!originalText) throw new Error('The original field report cannot be empty.');
 
     const items = toDatabaseItems(options.draft);
-    const summary = toReportSummary(options.draft, options.frontlineNote);
+    const summary = toReportSummary(options.draft, options.frontlineNote, options.frontlineNoteConfirmed);
 
     let report;
     if (options.reportId) {
