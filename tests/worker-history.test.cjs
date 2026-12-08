@@ -115,7 +115,8 @@ test('worker history keeps honest report empty states without taking ownership o
   assert.match(doc.modules.get('my-reports').innerHTML, /No reports match this filter/);
   assert.match(doc.modules.get('facility').innerHTML, /Not assigned/);
   assert.match(doc.modules.get('profile').innerHTML, /Outside your scope/);
-  assert.match(doc.modules.get('pending').innerHTML, /No items are waiting for your action/);
+  assert.match(doc.modules.get('pending').innerHTML, /No items currently need your action/);
+  assert.match(doc.modules.get('pending').innerHTML, /No submitted reports or stockout requests are awaiting review or fulfilment/);
 });
 
 test('returned reports can be resumed through the authenticated report editor', async () => {
