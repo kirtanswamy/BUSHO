@@ -162,8 +162,13 @@
                       <option value="worker_report">Worker report</option>
                       <option value="other">Other</option>
                     </select>
-                    <label for="stockout-note">Additional note (optional)</label>
-                    <textarea id="stockout-note" name="note" rows="3" maxlength="800" placeholder="Brief operational context only. Do not enter patient names or identifiers."></textarea>
+                    <label for="stockout-note">Frontline Operational Note (optional · not verified)</label>
+                    <textarea id="stockout-note" name="note" rows="3" maxlength="500" placeholder="Brief operational context only. Never enter patient names, phone numbers or personal identifiers."></textarea>
+                    <div class="frontline-note-actions">
+                      <button type="button" class="btn btn-quiet" data-frontline-voice-target="#stockout-note" data-frontline-voice-status="stockout-note-feedback" data-frontline-voice-language="en-IN" aria-pressed="false">Add note by voice</button>
+                      <label class="frontline-note-consent"><input id="stockout-note-consent" type="checkbox"> I confirm this note contains no patient or personal identifiers.</label>
+                    </div>
+                    <p id="stockout-note-feedback" class="field-help" role="status" aria-live="polite">Unverified frontline signal only. The supervisor must review; it does not change official stock records.</p>
                     <p class="stockout-disclaimer">BUSHO records your observation; it does not calculate an authoritative stock balance. Continue maintaining the official register.</p>
                     <p class="stockout-feedback" id="stockout-create-feedback" role="status" aria-live="polite"></p>
                     <button class="btn btn-primary" id="stockout-submit" type="submit">Send stockout request to PHC</button>
@@ -219,6 +224,15 @@
                       <button class="btn btn-primary" id="extract-btn" type="button" data-i18n="worker.extractBtn">Extract report</button>
                     </div>
                   </div>
+                    <section class="frontline-note-panel" aria-labelledby="frontline-report-note-label">
+                      <label id="frontline-report-note-label" for="frontline-report-note">Frontline Operational Note <span class="muted-copy">(optional · not verified)</span></label>
+                      <textarea id="frontline-report-note" rows="2" maxlength="500" placeholder="Brief operational context: access, facility constraints or follow-up needed. Do not enter any patient or personal identifiers."></textarea>
+                      <div class="frontline-note-actions">
+                        <button type="button" class="btn btn-quiet" data-frontline-voice-target="#frontline-report-note" data-frontline-voice-status="frontline-report-note-feedback" data-frontline-voice-language="en-IN" aria-pressed="false">Add note by voice</button>
+                        <label class="frontline-note-consent"><input id="frontline-report-note-consent" type="checkbox"> I confirm this note contains no patient names, contact details or personal identifiers.</label>
+                      </div>
+                      <p id="frontline-report-note-feedback" class="field-help" role="status" aria-live="polite">This remains an unverified frontline signal, not a confirmed stock or clinical fact.</p>
+                    </section>
                   <p class="privacy-note" data-i18n="worker.privacy">No names, phone numbers or diagnoses are collected.</p>
                 </article>
 
@@ -460,10 +474,11 @@
 
     <script src="supabase-config.js?v=1"></script>
     <script src="supabase-client.js?v=14"></script>
-    <script src="report-persistence.js?v=3"></script>
+    <script src="frontline-note-tools.js?v=1"></script>
+    <script src="report-persistence.js?v=4"></script>
     <script src="medicine-catalog.js?v=2"></script>
     <script src="medicine-matcher.js?v=2"></script>
-    <script src="app-v2.js?v=27"></script>
+    <script src="app-v2.js?v=28"></script>
     <script src="portal-auth-policy.js?v=1"></script>
     <script src="role-auth.js?v=10"></script>
     <script src="portal-navigation.js?v=1"></script>
@@ -471,7 +486,7 @@
     <script src="portal-redesign.js?v=2"></script>
     <script src="worker-history.js?v=3"></script>
     <script src="worker-stock-signals.js?v=1"></script>
-    <script src="worker-stockouts.js?v=5"></script>
+    <script src="worker-stockouts.js?v=6"></script>
     <script src="medicine-autocomplete.js?v=1"></script>
     <script src="worker-portal.js?v=1"></script>
   <script src="civic-shell.js?v=2"></script>
