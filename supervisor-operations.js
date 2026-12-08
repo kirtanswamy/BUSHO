@@ -212,12 +212,15 @@
     function renderDetail(report) {
       const items = Array.isArray(report.report_items) ? report.report_items : [];
       const events = Array.isArray(report.report_events) ? report.report_events.slice().sort((a,b) => new Date(a.created_at)-new Date(b.created_at)) : [];
+      const operationalNote = report.summary?.frontline_operational_note;
+      const operationalNoteText = typeof operationalNote?.text === 'string' ? operationalNote.text.trim() : '';
       const actions = role === 'supervisor' ? reviewActions(report.status) : [];
       return `
         <article class="module-card report-detail" id="supervisor-report-detail">
           <div class="module-card-head"><div><p class="card-overline">REPORT DETAIL</p><h3>${escapeHtml(report.facilities?.name || 'Assigned facility')}</h3><p>Reference: <code>${escapeHtml(report.id)}</code></p></div><b class="status-pill" data-status="${escapeHtml(report.status)}">${escapeHtml(statusLabel(report.status))}</b></div>
           <div class="report-meta-grid"><div><small>Health worker</small><strong>${escapeHtml(report.workers?.display_name || 'Health worker')}</strong></div><div><small>Reporting date</small><strong>${escapeHtml(report.reporting_date || '—')}</strong></div><div><small>Submitted</small><strong>${escapeHtml(formatDate(report.submitted_at || report.created_at))}</strong></div><div><small>Language</small><strong>${escapeHtml(report.language_code || '—')}</strong></div></div>
           <section class="report-source"><h4>Original field report</h4><p>${escapeHtml(report.original_text || 'No original narrative was attached.')}</p></section>
+          ${operationalNoteText ? `<section class="frontline-signal-note"><h4>Frontline Operational Note <span class="status-pill">Unverified signal</span></h4><p>${escapeHtml(operationalNoteText)}</p><small>This is worker-provided operational context, not a verified stock balance, clinical fact, or official-register entry. Review independently before acting.</small></section>` : ''}
           <section><h4>Structured observations</h4>
             ${items.length ? items.map(item => { const detail=itemDescription(item); return `<div class="report-observation"><div><strong>${escapeHtml(detail.label)}</strong><small>${escapeHtml(detail.type)} · ${escapeHtml(detail.status || 'Human review required')}</small>${detail.sourcePhrase ? `<p></p>` : ''}</div><b>${escapeHtml(detail.quantity)}</b></div>`; }).join('') : '<p class="empty-state">No structured observations were attached to this report.</p>'}
           </section>
