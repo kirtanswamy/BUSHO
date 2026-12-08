@@ -589,7 +589,7 @@ document.addEventListener('click', event => {
   if (!event.target.closest('[data-go-view="new-report"]')) return;
   const hasUnsavedNote = Boolean(state.frontlineNote || frontlineNoteInput?.value || frontlineNoteConsent?.checked);
   if (!state.reportId && !hasUnsavedNote) return;
-  // A new report starts with a clean note and a fresh, unchecked privacy confirmation.
+  // Starting a new report must never overwrite a saved draft; it also starts with a clean note and a fresh, unchecked privacy confirmation.
   state = initialState();
   state.rawReport = '';
   state.reportLanguageCode = null;
