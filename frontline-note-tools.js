@@ -114,11 +114,17 @@
               if (status) status.textContent = 'Voice note captured. Review it before saving; the note remains an unverified signal.';
             },
             onStatus: function (state, provider) {
+              if (state === 'idle') {
+                sessions.delete(button);
+                button.setAttribute('aria-pressed', 'false');
+              }
               if (status) status.textContent = state === 'fallback'
                 ? 'Bhashini voice service unavailable; trying browser speech recognition.'
                 : state === 'listening'
                   ? 'Listening (' + provider + '). Speak a short operational note.'
-                  : 'Voice input ready.';
+                  : state === 'idle'
+                    ? 'Voice input ready. Review the captured note before submitting.'
+                    : 'Voice input ready.';
             },
             onError: function (reason) {
               if (status) status.textContent = 'Voice input failed (' + reason + '). Type the note instead.';
