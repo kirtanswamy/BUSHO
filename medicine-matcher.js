@@ -43,6 +43,10 @@
     let best=null;
     for(const alias of [medicine.generic_name,...(medicine.aliases||[])].filter(Boolean)){
       const n=normalize(alias);if(n.length<2)continue;
+      const escaped=n.replace(/[.*+?^$()|[\]\\]/g,'\\  function findHit(text,medicine){
+    let best=null;
+    for(const alias of [medicine.generic_name,...(medicine.aliases||[])].filter(Boolean)){
+      const n=normalize(alias);if(n.length<2)continue;
       const escaped=n.replace(/[.*+?^$()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+');
       const m=new RegExp('(^|[^a-z0-9])('+escaped+')(?=$|[^a-z0-9])','i').exec(text);
       if(m){const start=m.index+m[1].length,end=start+m[2].length;if(!best||start<best.start||start===best.start&&end-start>best.end-best.start)best={start,end,alias,fuzzy:false};}
@@ -54,6 +58,24 @@
         if(token.text.length<5||Math.abs(token.text.length-target.length)>2)continue;
         const dist=damerauLevenshtein(token.text,target),limit=target.length>=10?2:1;
         if(dist<=limit&&(!best||dist<best.distance))best={start:token.start,end:token.end,alias,fuzzy:true,distance:dist};
+      }
+    }
+    return best;
+  }').replace(/\s+/g,'\\s+');
+      const m=new RegExp('(^|[^a-z0-9])('+escaped+')(?=$|[^a-z0-9])','i').exec(text);
+      if(m){const start=m.index+m[1].length,end=start+m[2].length;if(!best||start<best.start||start===best.start&&end-start>best.end-best.start)best={start,end,alias,fuzzy:false};}
+    }
+    if(best)return best;
+    for(const alias of medicine.typo_aliases||[]){
+      const hit=findHit(text,{generic_name:alias,aliases:[]});
+      if(hit){hit.fuzzy=true;hit.alias=medicine.generic_name;hit.correctedTo=medicine.generic_name;return hit;}
+    }
+    for(const alias of [medicine.generic_name,...(medicine.aliases||[])].filter(a=>/^[a-z]{5,}$/i.test(a))){
+      const target=normalize(alias);
+      for(const token of tokenList(text)){
+        if(token.text.length<5||Math.abs(token.text.length-target.length)>2)continue;
+        const dist=damerauLevenshtein(token.text,target),limit=target.length>=10?2:1;
+        if(dist<=limit&&(!best||dist<best.distance))best={start:token.start,end:token.end,alias,fuzzy:true,distance:dist,correctedTo:medicine.generic_name};
       }
     }
     return best;
