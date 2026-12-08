@@ -178,8 +178,8 @@ test('SHC worker, PHC reviewer and storekeeper complete direct issue, discrepanc
  await availability.locator('button[type="submit"]').click();
  await expect(storeCard.locator('form[data-action="handover"]')).toBeVisible({timeout:20000});
  const handover=storeCard.locator('form[data-action="handover"]');
- await handover.locator('[name="quantity"]').fill('10');
- await handover.locator('[name="reference"]').fill('E2E-PHC-ISSUE-'+stamp);
+ await handover.locator('[name="quantity"]').fill('6');
+ await handover.locator('[name="reference"]').fill('E2E-PHC-ISSUE-PARTIAL-'+stamp);
  await handover.locator('[name="at"]').fill(localDateTime());
  await handover.locator('button[type="submit"]').click();
  await expect(storeCard).toContainText(/PHC handover recorded/i,{timeout:20000});
