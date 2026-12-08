@@ -203,10 +203,12 @@
       const caseItems = stockoutCases.filter(row =>
         worker?.facility_id && row.shc_facility_id === worker.facility_id &&
         ['phc_handover_recorded','phc_to_shc_handover_recorded','collected_by_shc',
-          'partially_received_at_shc','clarification_requested'].includes(row.status)
+          'partially_received_at_shc','discrepancy_recorded','no_receipt_recorded','clarification_requested'].includes(row.status)
       ).map(row => ({
         kind: 'stockout', id: row.id, facility: worker?.facilities?.name || 'Assigned SHC',
         label: row.status === 'clarification_requested' ? 'PHC clarification requested'
+          : row.status === 'discrepancy_recorded' ? 'Receipt discrepancy · supervisor resolution pending'
+          : row.status === 'no_receipt_recorded' ? 'Zero receipt recorded · follow-up receipt pending'
           : row.status === 'partially_received_at_shc' ? 'Partial receipt · confirm remaining quantity'
           : 'PHC handover · SHC physical receipt pending',
         detail: [row.medicine_name, row.medicine_strength_form,
