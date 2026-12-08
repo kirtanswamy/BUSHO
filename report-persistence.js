@@ -100,15 +100,32 @@
     ];
   }
 
-  function toReportSummary(draft) {
-    const items = toDatabaseItems(draft);
+  function screenedFrontlineNote(value) {
+    const text = String(value || '').trim();
+    if (!text) return null;
+    if (text.length > 500) throw new Error('Frontline operational note must be 500 characters or fewer.');
+    const forbidden = [
+      /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i,
+      /\\b\\d{12}\\b/,
+      /\\b[A-Z]{5}\\d{4}[A-Z]\\b/i,
+      /(?:\\+?91[\\s-]?)?[6-9]\\d{9}\\b/
+    ];
+    if (forbidden.some(pattern => pattern.test(text))) {
+      throw new Error('Remove personal identifiers or contact details from the frontline operational note.');
+    }
     return {
-      extraction_version: EXTRACTION_VERSION,
-      structured_item_count: items.length,
-      condition_count: items.filter(item => item.item_type === 'symptom_trend').length,
-      stock_observation_count: items.filter(item => item.item_type === 'stock_observation').length,
-      review_required: true
+      text,
+      evidence_state: 'unverified_frontline_signal',
+      worker_confirmed_no_personal_identifiers: true
     };
+  }
+
+  function toReportSummary(draft, frontlineNote) {
+    const items = toDatabaseItems(draft);
+    const summary = toReportSummary(options.draft, options.frontlineNote);
+    const note = screenedFrontlineNote(frontlineNote);
+    if (note) summary.frontline_operational_note = note;
+    return summary;
   }
 
   async function persistConfirmedReport(options) {
