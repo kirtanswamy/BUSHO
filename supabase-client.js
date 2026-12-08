@@ -412,9 +412,31 @@
 
     async function listPHCStorekeeperStockoutCases() {
       await requireActiveProfile(['storekeeper']);
-      return restRequest(
-        'stockout_cases?select=*,stockout_case_events(*)&order=created_at.desc'
+
+      // Resolve the signed-in account's current facility assignments before
+      // issuing any stockout query. The database RLS policy remains authoritative;
+      // this explicit filter makes the requested PHC scope deterministic and
+      // fails closed when no PHC assignment can be resolved.
+      const assignments = await listMyFacilityAssignments();
+      const phcIds = [...new Set((Array.isArray(assignments) ? assignments : [])
+        .filter(row =>
+          row.assignment_role === 'storekeeper' &&
+          row.facilities?.facility_type === 'phc' &&
+          row.facility_id
+        )
+        .map(row => String(row.facility_id))
+        .filter(id => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))
+      )];
+
+      if (!phcIds.length) return [];
+
+      const scope = phcIds.map(encodeURIComponent).join(',');
+      const rows = await restRequest(
+        'stockout_cases?select=*,stockout_case_events(*)&phc_facility_id=in.(' +
+          scope + ')&order=created_at.desc'
       );
+      const allowed = new Set(phcIds);
+      return (Array.isArray(rows) ? rows : []).filter(row => allowed.has(String(row.phc_facility_id || '')));
     }
 
     async function transitionPHCStorekeeperStockoutCase(input) {
