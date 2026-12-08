@@ -1,3 +1,54 @@
+# BUSHO — Release hardening checkpoint (2026-12-08)
+
+Repository: https://github.com/kirtanswamy/BUSHO  
+Active branch: `feat/worker-signals-notifications-profile`  
+Latest implementation commit before this checkpoint update: `c77af5df1e6956a99cf544c99172d1873478d42c`  
+Base: `main` at `fc6d9cb202dcb6a4f674e26716d7a556996e98e1`  
+Branch position before this checkpoint update: 26 commits ahead, 0 behind  
+Existing synthetic Balod Supabase fixtures: preserved; no reset, wipe or reprovisioning performed.
+
+## Stage 1 — completed in source / still blocked at authenticated acceptance
+
+### Notification event-matrix hardening
+- Extended `busho-notifications.js` without replacing the shared notification shell.
+- Added worker notifications for PHC review started / acknowledgement, clarification requests, accepted PHC action, non-fulfilment, external indent reference, upstream PHC receipt, full/partial handover, and case closure/cancellation.
+- Added supervisor notifications for worker submission/reply, zero/non-zero physical availability observations, non-fulfilment, external indent reference, upstream PHC receipt, SHC collection, full/partial receipt and discrepancies.
+- Added storekeeper notifications for supervisor acceptance, SHC collection, full/partial receipt, discrepancies and case closure/cancellation.
+- Role filtering remains event-actor-user based; actor-generated events are not sent back to that same user.
+- Availability notification uses the event's dated physical observation quantity to distinguish zero from non-zero. Partial handover wording compares the event handover quantity against the case request quantity. Neither path calculates or labels a live stock balance.
+- Duplicate event rows are collapsed by stable event ID before the latest 60 notifications are displayed.
+- Added eleven notification strings to the English/Hindi portal-copy dictionary. The shared i18n layer is configured with English and Hindi as the enabled languages.
+
+### Automated checks
+- GitHub Actions run [48034833650](https://github.com/kirtanswamy/BUSHO/actions/runs/48034833650) completed successfully: 5/5 jobs (Node 18, 22, 24 checks; PostgreSQL migration/security/RLS workflow contract; Chromium civic-layout).
+- Added notification unit coverage for the enumerated workflow counterparties, zero availability, partial handover, and duplicate-event suppression.
+- The CI browser jobs still do not execute the authenticated SHC → PHC → Storekeeper → SHC journeys: the workflow test file is syntax-checked, while the separate civic-layout job exercises responsive layout, not authenticated workflow acceptance.
+
+### Vercel preview smoke
+- Vercel deployment for the feature HEAD `c77af5df1e6956a99cf544c99172d1873478d42c` is `READY`: [deployment inspector](https://vercel.com/saturn-789b/busho/9UWXT8jQ9977y4tre3zJ6M3wNvC9).
+- Preview URL: https://busho-okpnd9m35-saturn-789b.vercel.app
+- Unauthenticated HTTP fetch returned 200 for `/worker`, `/supervisor`, and `/storekeeper`; each portal references the shared notification module and the current civic shell script.
+- Preview fetch of `i18n.js?v=4` confirms the English/Hindi language allow-list. Preview fetch of `busho-notifications.js?v=2` confirms the expanded event strings and duplicate suppression logic.
+- These were HTTP/source smoke checks, not a rendered interactive-browser audit. They do not establish visual clipping, translated dynamic cards after JavaScript execution, persistence, responsive pixel-level acceptance, or authenticated role behaviour.
+
+### Workflow Freeze v1.0 source guardrails
+- The stockout event and notification changes add no patient identifiers or individual prescription records.
+- No Jan Aushadhi / PMBI supply mixing or automated DPDMIS/CGMSC API submission was introduced.
+- Existing authority boundaries remain: paper registers and Chhattisgarh DPDMIS-AAM / CGMSC are authoritative; BUSHO records dated observations and coordination evidence only; no calculated live stock balance.
+- No RLS or facility-scope policy was weakened by these notification changes. The PostgreSQL security/RLS contract job passed.
+
+### Outstanding Stage 1 release gates — NOT VERIFIED
+- Authenticated Journey A (PHC stock available; full and partial handover/receipt), Journey B (zero PHC availability and manually recorded external DPDMIS/CGMSC reference), and Journey C (short/wrong-strength/damaged receipt discrepancy and supervisor closure) have **not** been executed against the preserved Worker, Supervisor and Storekeeper accounts in this session.
+- Exact notification card click-through in each signed-in portal, per-account read-state persistence, mark-all-read, 30-second polling behaviour, and Escape/outside-click/focus handling have unit/source coverage but have **not** received the requested authenticated browser acceptance.
+- The 1440px, 1366×768, 768px and 375px full portal audit, all dynamic Hindi copy/clipping checks, A4 print preview, high-contrast WCAG AAA review, profile preference persistence, and all Pending Confirmation/editor CTAs have not been manually accepted in a live browser.
+- No Stage 1 PR has been opened and no merge to `main` has been performed. The branch is not release-ready until the above acceptance gates are executed and defects fixed.
+- No Stage 2 branch or implementation was started. Stage 2 must remain blocked until Stage 1 is browser-accepted, reviewed, and merged.
+
+### Recommended next action
+Run the authenticated journeys and interaction/accessibility audit on the preview using the preserved three-role credentials and local Supabase dataset. Do not reset or reprovision fixtures. Record evidence per journey and then open the PR against `main`; only merge after review and acceptance. After merge, verify the production alias against the merge commit and confirm the hosted Supabase migration rollout separately.
+
+---
+
 # BUSHO — Continuation checkpoint (2026-12-07, language and SHC-to-PHC pass)
 
 Repository: https://github.com/kirtanswamy/BUSHO
