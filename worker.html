@@ -141,7 +141,10 @@
                   <div class="module-card-head"><div><h3>Report a stockout</h3><p>Use the dispensing box, physical count or paper register as your source.</p></div></div>
                   <form id="stockout-create-form" class="stockout-form">
                     <label for="stockout-medicine">Medicine name as written on the pack/register</label>
-                    <input id="stockout-medicine" name="medicineName" maxlength="180" required placeholder="Enter medicine name">
+                    <input id="stockout-medicine" name="medicineName" maxlength="180" required placeholder="Search medicine, alias or BUSHO reference code" role="combobox" aria-autocomplete="list" aria-controls="stockout-medicine-suggestions" aria-expanded="false" autocomplete="off">
+                    <div id="stockout-medicine-did-you-mean" class="medicine-did-you-mean" role="status" aria-live="polite" hidden></div>
+                    <div id="stockout-medicine-suggestions" class="medicine-suggestion-list" role="listbox" aria-label="Medicine reference candidates" hidden></div>
+                    <p id="stockout-medicine-match-status" class="field-help" aria-live="polite">Search BUSHO reference candidates, or enter an unlisted medicine manually. Verify against the pack and official register.</p>
                     <label for="stockout-strength-form">Strength / dosage form</label>
                     <input id="stockout-strength-form" name="medicineStrengthForm" maxlength="120" required placeholder="e.g. 5 mg tablet, 10 mg/ml syrup">
                     <label for="stockout-source-ref">Catalogue / register reference (optional)</label>
@@ -458,7 +461,9 @@
     <script src="supabase-config.js?v=1"></script>
     <script src="supabase-client.js?v=14"></script>
     <script src="report-persistence.js?v=3"></script>
-    <script src="app-v2.js?v=26"></script>
+    <script src="medicine-catalog.js?v=2"></script>
+    <script src="medicine-matcher.js?v=2"></script>
+    <script src="app-v2.js?v=27"></script>
     <script src="portal-auth-policy.js?v=1"></script>
     <script src="role-auth.js?v=10"></script>
     <script src="portal-navigation.js?v=1"></script>
@@ -467,6 +472,7 @@
     <script src="worker-history.js?v=3"></script>
     <script src="worker-stock-signals.js?v=1"></script>
     <script src="worker-stockouts.js?v=5"></script>
+    <script src="medicine-autocomplete.js?v=1"></script>
     <script src="worker-portal.js?v=1"></script>
   <script src="civic-shell.js?v=2"></script>
 <script defer src="civic-pass2.js?v=1"></script>
