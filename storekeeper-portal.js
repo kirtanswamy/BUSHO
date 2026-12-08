@@ -46,6 +46,7 @@
       const activeStockouts = stockoutRows.filter(row => !['closed','cancelled','received_at_shc'].includes(row.status));
       const waitingIndent = stockoutRows.filter(row => ['phc_cannot_fulfil','official_indent_submitted','upstream_supply_received_at_phc'].includes(row.status));
       const awaitingHandover = stockoutRows.filter(row => ['accepted_for_phc_action','upstream_supply_received_at_phc'].includes(row.status));
+      const handoversRecorded = stockoutRows.filter(row => row.status === 'phc_handover_recorded');
       const scopeLabel = stockoutLoadError
         ? 'PHC stockout scope unavailable · refresh or contact administrator'
         : 'Active PHC assignments · database-scoped records';
@@ -55,7 +56,8 @@
         ['Awaiting goods receipt', rows.filter(r => ['allocated','dispatched','partially_received'].includes(r.status)).length, 'Recorded supply and receipt workflow'],
         ['SHC stockout cases', stockoutLoadError ? '—' : activeStockouts.length, scopeLabel],
         ['Branch 2 · external indent / upstream', stockoutLoadError ? '—' : waitingIndent.length, 'Manual external reference and physical PHC receipt'],
-        ['Ready for PHC → SHC handover', stockoutLoadError ? '—' : awaitingHandover.length, 'Includes partial handover opportunities']
+        ['Ready for PHC → SHC handover', stockoutLoadError ? '—' : awaitingHandover.length, 'Includes partial handover opportunities'],
+        ['PHC → SHC handovers recorded', stockoutLoadError ? '—' : handoversRecorded.length, 'Awaiting SHC physical receipt confirmation']
       ];
       summary.innerHTML = metrics.map(([title,value,detail]) =>
         '<article class="supervisor-kpi"><span>' + esc(title) + '</span><strong>' + esc(value) + '</strong><small>' + esc(detail) + '</small></article>'
