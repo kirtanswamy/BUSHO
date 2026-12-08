@@ -83,7 +83,7 @@
       const hit=findHit(source,medicine);if(!hit)continue;
       hits.push({medicine,mentionedAs:source.slice(hit.start,hit.end),matchedAlias:hit.alias,correctedFrom:hit.fuzzy?source.slice(hit.start,hit.end):null,fuzzy:Boolean(hit.fuzzy),confidence:hit.fuzzy?'high-confidence suggestion':'exact',...quantityFor(source,hit)});
     }
-    const seen=new Set();return hits.sort((a,b)=>source.indexOf(a.mentionedAs)-source.indexOf(b.mentionedAs)).filter(x=>{if(seen.has(x.medicine.medicine_code))return false;seen.add(x.medicine.medicine_code);return true;});
+    const seen=new Set();return hits.sort((a,b)=>source.indexOf(a.mentionedAs)-source.indexOf(b.mentionedAs)).filter(x=>{const key=normalize(x.medicine.generic_name);if(seen.has(key))return false;seen.add(key);return true;});
   }
   return Object.freeze({version:'busho-matcher-2026-12-08-v1',normalize,damerauLevenshtein,score,search,extractMentions,all});
 });
