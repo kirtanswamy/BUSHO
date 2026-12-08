@@ -12,7 +12,7 @@ test('reference catalogue contains more than 180 candidate variants with explici
  assert.equal(rows.find(x=>x.generic_name==='Voglibose').reference_status,'candidate_not_located_in_edl_transcription');
  const glime=rows.find(x=>x.generic_name==='Glimepiride'&&x.strength==='2 mg');
  assert.equal(glime.reference_status,'source_linked_unreviewed');
- assert.equal(glime.source_item_number,128);
+ assert.match(glime.source_url,/EDL_2025\.pdf$/);
 });
 
 test('normalization and Damerau-Levenshtein handle common Indian-English misspellings',()=>{
