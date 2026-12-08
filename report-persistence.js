@@ -122,7 +122,13 @@
 
   function toReportSummary(draft, frontlineNote) {
     const items = toDatabaseItems(draft);
-    const summary = toReportSummary(options.draft, options.frontlineNote);
+    const summary = {
+      extraction_version: EXTRACTION_VERSION,
+      structured_item_count: items.length,
+      condition_count: items.filter(item => item.item_type === 'symptom_trend').length,
+      stock_observation_count: items.filter(item => item.item_type === 'stock_observation').length,
+      review_required: true
+    };
     const note = screenedFrontlineNote(frontlineNote);
     if (note) summary.frontline_operational_note = note;
     return summary;
@@ -136,13 +142,7 @@
     if (!originalText) throw new Error('The original field report cannot be empty.');
 
     const items = toDatabaseItems(options.draft);
-    const summary = {
-      extraction_version: EXTRACTION_VERSION,
-      structured_item_count: items.length,
-      condition_count: items.filter(item => item.item_type === 'symptom_trend').length,
-      stock_observation_count: items.filter(item => item.item_type === 'stock_observation').length,
-      review_required: true
-    };
+    const summary = toReportSummary(options.draft, options.frontlineNote);
 
     let report;
     if (options.reportId) {
