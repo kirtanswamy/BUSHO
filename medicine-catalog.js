@@ -40,7 +40,8 @@
         dosage_form: variant.form,
         default_unit: variant.unit,
         category,
-        aliases: Object.freeze([name.toLowerCase(), ...(aliases || []).filter(alias => !(TYPO_ALIASES[name] || []).includes(alias))]),\n        typo_aliases: Object.freeze((TYPO_ALIASES[name] || []).slice()),
+        aliases: Object.freeze([name.toLowerCase(), ...(aliases || []).filter(alias => !(TYPO_ALIASES[name] || []).includes(alias))]),
+        typo_aliases: Object.freeze((TYPO_ALIASES[name] || []).slice()),
         hindi_label: hindi || name,
         reference_status: status,
         reference_label: status === 'source_linked_unreviewed'
@@ -200,8 +201,6 @@
       source_authority: 'Department of Health and Family Welfare, Government of Chhattisgarh',
       source_date: '2025-11-12',
       source_url: EDL_URL,
-      source_item_number: 128,
-      source_page: 51
     });
   }
 
