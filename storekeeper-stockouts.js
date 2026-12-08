@@ -35,7 +35,7 @@
     const data=new FormData(form),kind=form.dataset.action,input={id:form.dataset.caseId};
     try{
       if(kind==='availability'){input.status='accepted_for_phc_action';input.phcAvailableQuantity=Number(data.get('quantity'));input.phcAvailableObservedAt=toIso(data.get('at'));}
-      else if(kind==='indent'){input.status='official_indent_submitted';input.officialSystemName=String(data.get('system')||'').trim();input.officialIndentReference=String(data.get('reference')||'').trim();input.submittedAt=toIso(data.get('at'));}
+      else if(kind==='indent'){input.status='official_indent_submitted';input.officialSystemName=String(data.get('system')||'').trim();input.officialIndentReference=String(data.get('reference')||'').trim();input.submittedAt=toIso(data.get('at'));input.confirmExternalSubmission=data.get('confirmExternalSubmission')==='true';}
       else if(kind==='upstream'){input.status='upstream_supply_received_at_phc';input.upstreamReceiptReference=String(data.get('reference')||'').trim();input.upstreamReceivedQuantity=Number(data.get('quantity'));input.receivedAt=toIso(data.get('at'));}
       else if(kind==='handover'){input.status='phc_handover_recorded';input.handoverQuantity=Number(data.get('quantity'));input.handoverReference=String(data.get('reference')||'').trim();input.handoverAt=toIso(data.get('at'));}
       else return;
