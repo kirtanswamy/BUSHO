@@ -34,6 +34,9 @@ const inventory = [
 
 const extractionList = document.getElementById('extraction-list');
 const reportInput = document.getElementById('report-input');
+const frontlineNoteInput = document.getElementById('frontline-report-note');
+const frontlineNoteConsent = document.getElementById('frontline-report-note-consent');
+const frontlineNoteFeedback = document.getElementById('frontline-report-note-feedback');
 const messageText = document.getElementById('message-text') || document.getElementById('mock-field-text');
 const draftChip = document.getElementById('draft-chip');
 const provisionalBanner = document.getElementById('provisional-banner');
@@ -44,7 +47,7 @@ const inventoryDrawer = document.getElementById('inventory-drawer');
 let lastFocusedElement = null;
 
 function initialState() {
-  return { version: 1, view: 'worker', sample: 'routine', rawReport: localizedSample('routine'), extracted: false, confirmed: false, draft: [], reportId: null, serverStatus: null, reportLanguageCode: null, syncStatus: 'idle', replenishment: { status: 'none', medicineId: null, source: null } };
+  return { version: 1, view: 'worker', sample: 'routine', rawReport: localizedSample('routine'), frontlineNote: '', extracted: false, confirmed: false, draft: [], reportId: null, serverStatus: null, reportLanguageCode: null, syncStatus: 'idle', replenishment: { status: 'none', medicineId: null, source: null } };
 }
 
 function loadState(userId) {
@@ -56,6 +59,7 @@ function loadState(userId) {
     next.view = PORTAL_ROLE === 'supervisor' ? 'supervisor' : 'worker';
     next.sample = stored.sample === 'ambiguous' ? 'ambiguous' : 'routine';
     next.rawReport = stored.rawReport.slice(0, 4000);
+    next.frontlineNote = typeof stored.frontlineNote === 'string' ? stored.frontlineNote.slice(0, 500) : '';
     next.extracted = Boolean(stored.extracted);
     next.confirmed = Boolean(stored.confirmed && stored.extracted);
     next.reportId = typeof stored.reportId === 'string' && stored.reportId.length <= 80 ? stored.reportId : null;
@@ -277,6 +281,19 @@ function renderDraftStatus() {
 }
 
 function validationForDraft() { return state.draft.filter(item => item.confidence === 'review' && (!item.value.trim() || item.id === 'symptoms' && item.value === t('draft.symptomsUnclear') || item.id !== 'symptoms' && item.id !== 'clinical-status' && item.value === t('draft.quantityUnclear'))); }
+function validateFrontlineReportNote() {
+  const value = String(frontlineNoteInput?.value || state.frontlineNote || '').trim();
+  const tools = window.BUSHO_FRONTLINE_NOTE_TOOLS;
+  if (!tools || typeof tools.validate !== 'function') throw new Error('Frontline note screening is unavailable. Refresh before submitting.');
+  const result = tools.validate(value);
+  if (!result.ok) throw new Error(result.reason);
+  if (result.value && !frontlineNoteConsent?.checked) {
+    throw new Error('Confirm that this operational note contains no patient or personal identifiers before submitting.');
+  }
+  state.frontlineNote = result.value;
+  return result.value;
+}
+
 async function confirmReport() {
   if (!state.extracted) return showToast(t('worker.toast.extractFirst'));
   const invalid = validationForDraft();
@@ -294,6 +311,9 @@ async function confirmReport() {
   const submittingState = state;
   const reportLanguageCode = state.reportLanguageCode || currentLanguage();
   state.reportLanguageCode = reportLanguageCode;
+  let frontlineNote;
+  try { frontlineNote = validateFrontlineReportNote(); }
+  catch (error) { if (frontlineNoteFeedback) frontlineNoteFeedback.textContent = error.message; showToast(error.message); return; }
   const logoutButton = document.getElementById('portal-logout');
   const persistence = window.BUSHO_REPORT_PERSISTENCE;
   const clientFactory = window.BUSHO_SUPABASE_CLIENT;
@@ -321,6 +341,7 @@ async function confirmReport() {
       originalText: state.rawReport,
       languageCode: reportLanguageCode,
       draft: state.draft,
+      frontlineNote: state.frontlineNote,
       onDraftCreated: async reportId => {
         if (activeAuthUserId !== submittingUserId || state !== submittingState) {
           throw new Error('The signed-in account changed before the draft checkpoint could be saved.');
@@ -376,7 +397,7 @@ function closeInventory() { inventoryDrawer.classList.add('hidden'); (lastFocuse
 function createReplenishmentDraft(medicineId) { const medicine = inventory.find(item => item.id === medicineId); if (!medicine || medicine.severity === 'safe') return; state.replenishment = { status: 'draft', medicineId, source: state.confirmed ? t('supervisor.sourceVerified') : t('supervisor.sourceSynthetic') }; renderAdminResponse(); saveState(); closeInventory(); showToast(t('supervisor.toast.draftCreated', { name: t(medicine.nameKey) })); }
 function approveReplenishment() { if (state.replenishment.status !== 'draft') return; state.replenishment.status = 'approved'; renderAdminResponse(); saveState(); showToast(t('supervisor.toast.approved')); }
 function switchView(view, notify = true) { state.view = PORTAL_ROLE ? (PORTAL_ROLE === 'supervisor' ? 'supervisor' : 'worker') : (view === 'admin' || view === 'supervisor' ? 'supervisor' : 'worker'); document.querySelectorAll('.role-btn').forEach(button => { const active = !PORTAL_ROLE && button.dataset.view === state.view; button.classList.toggle('active', active); button.setAttribute('aria-selected', String(active)); }); document.querySelectorAll('.view-panel').forEach(panel => { const active = panel.id === `${state.view}-panel`;  panel.classList.toggle('active', active); panel.hidden = !active; }); saveState(); if (notify && state.view === 'supervisor' && !state.confirmed) showToast(t('supervisor.toast.confirmed')); }
-function renderAll() { reportInput.value = state.rawReport; messageText.textContent = state.rawReport || t('worker.emptyReport'); renderExtraction(); renderDraftStatus(); renderDashboard(); renderAdminResponse(); switchView(state.view, false); }
+function renderAll() { reportInput.value = state.rawReport; if (frontlineNoteInput) frontlineNoteInput.value = state.frontlineNote || ''; messageText.textContent = state.rawReport || t('worker.emptyReport'); renderExtraction(); renderDraftStatus(); renderDashboard(); renderAdminResponse(); switchView(state.view, false); }
 
 document.querySelectorAll('.role-btn').forEach(button => {
   button.addEventListener('click', () => switchView(button.dataset.view));
@@ -550,6 +571,16 @@ if (voiceButton) {
   });
 }
 reportInput.addEventListener('input', () => updateReportInput(reportInput.value));
+if (frontlineNoteInput) {
+  frontlineNoteInput.addEventListener('input', () => {
+    state.frontlineNote = String(frontlineNoteInput.value || '').slice(0, 500);
+    const result = window.BUSHO_FRONTLINE_NOTE_TOOLS?.validate(state.frontlineNote);
+    if (frontlineNoteFeedback) frontlineNoteFeedback.textContent = result && !result.ok
+      ? result.reason
+      : state.frontlineNote.trim() ? 'Unverified operational context only. Keep patient and personal identifiers out.' : '';
+    saveState();
+  });
+}
 document.addEventListener('click', event => {
   if (!event.target.closest('[data-go-view="new-report"]')) return;
   if (!state.reportId) return;
@@ -575,6 +606,8 @@ function openExistingWorkerReport(report) {
   const narrative = String(report.original_text || '');
   if (!narrative.trim()) throw new Error('This report has no original field narrative to resume.');
   state.rawReport = narrative;
+  const savedFrontlineNote = report.summary?.frontline_operational_note;
+  state.frontlineNote = typeof savedFrontlineNote?.text === 'string' ? savedFrontlineNote.text.slice(0, 500) : '';
   state.draft = adapter.fromDatabaseItems(report.report_items || [], narrative);
   state.extracted = true;
   state.confirmed = false;
@@ -584,6 +617,9 @@ function openExistingWorkerReport(report) {
   state.syncStatus = 'draft_saved';
   state.replenishment = { status: 'none', medicineId: null, source: null };
   reportInput.value = narrative;
+  if (frontlineNoteInput) frontlineNoteInput.value = state.frontlineNote;
+  if (frontlineNoteConsent) frontlineNoteConsent.checked = false;
+  if (frontlineNoteFeedback) frontlineNoteFeedback.textContent = state.frontlineNote ? 'Review and confirm this note contains no personal identifiers before resubmitting.' : '';
   messageText.textContent = narrative;
   renderAll();
   saveState();
