@@ -23,6 +23,6 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.0",
-    "supabase": "3.0.0"
+    "supabase": "3.8.0"
   }
 }
